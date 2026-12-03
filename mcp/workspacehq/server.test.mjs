@@ -23,7 +23,7 @@ before(() => {
   // the assistant's rulebook (guard.mjs) and the dashboard modules it loads, in the same relative shape
   fs.copyFileSync(path.join(path.dirname(SERVER), 'guard.mjs'), path.join(root, 'mcp', 'workspacehq', 'guard.mjs'));
   fs.mkdirSync(path.join(root, 'dashboard'), { recursive: true });
-  for (const f of ['assist-core.mjs', 'assist-audit.mjs', 'refresh-lock.js', 'reach.js']) {
+  for (const f of ['assist-core.mjs', 'assist-audit.mjs', 'refresh-lock.js', 'reach.js', 'social-pages.js']) {
     fs.copyFileSync(path.join(path.dirname(SERVER), '..', '..', 'dashboard', f), path.join(root, 'dashboard', f));
   }
   // recall (hq_recall / hq_chat_read): the reader, the Hub's store and masking rules, and the module the store imports, in the same relative shape
@@ -665,4 +665,17 @@ test('hq_brief never returns a subject field, on items, overflow or standing', a
   assert.ok(!text.includes('subject-marker-zzz'));
   assert.ok(!/"subject"/.test(text));
   assert.ok(text.includes('"ref"'), 'the additive ref is still there');
+});
+
+test('local GPT can discover verified Pages and stage against their resolved identity', async () => {
+  fs.writeFileSync(path.join(root,'data/social/facebook-pages.json'), JSON.stringify({updated:null,pages:[{id:'123',name:'Example art',posts:[]}]}));
+  const [outbox,post] = ['hq_social_outbox','hq_social_post'];
+  const r = await rpc([
+    {id:81,method:'tools/call',params:{name:outbox,arguments:{include_pages:true}}},
+    {id:82,method:'tools/call',params:{name:post,arguments:{platform:'facebook-page',target:'123',text:'Hello gallery'}}},
+  ]);
+  assert.equal(toolResult(r[81]).facebookPages.pages[0].id,'123');
+  assert.equal(toolResult(r[82]).status,'staged');
+  const queue = JSON.parse(fs.readFileSync(path.join(root,'data/social/outbox.json')));
+  assert.equal(queue.actions.find(a=>a.id===toolResult(r[82]).id).title,'Example art');
 });

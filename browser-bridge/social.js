@@ -558,11 +558,21 @@ async function socialSend(shown) {
   if (!shown || !shown.id) return { ok: false, error: 'no action id' };
   const check = await socialConfirmStaged(shown);
   if (!check.ok) return check;
-  const ad = SOCIAL_ADAPTERS[check.action.platform];
-  if (!ad) return { ok: false, error: 'no adapter for ' + check.action.platform };
-  const cfg = await socialCfg();
-  const tab = await firstTabFor(ad, cfg);
-  if (!tab) return { ok: false, error: 'open a logged-in ' + check.action.platform + ' tab first' };
+  let send;
+  const providers = typeof ACCOUNT_PROVIDERS === 'undefined' ? {} : ACCOUNT_PROVIDERS;
+  if (Object.hasOwn(providers, check.action.platform)) {
+    const cfg = await socialCfg();
+    if (!cfg.token) return { ok: false, error: 'Pair this browser first.' };
+    try { send = await providers[check.action.platform].prepare(check.action); }
+    catch (e) { return { ok: false, error: e.message }; }
+  } else {
+    const ad = SOCIAL_ADAPTERS[check.action.platform];
+    if (!ad) return { ok: false, error: 'no adapter for ' + check.action.platform };
+    const cfg = await socialCfg();
+    const tab = await firstTabFor(ad, cfg);
+    if (!tab) return { ok: false, error: 'open a logged-in ' + check.action.platform + ' tab first' };
+    send = (action) => runInTab(tab.id, ad.send, [action]);
+  }
   const claim = await socialClaim(shown);
   if (!claim.ok) return claim;
   // From here the post is 'sending' on the app: every path below reports a result.
@@ -571,9 +581,10 @@ async function socialSend(shown) {
   if (!socialSamePayload(action, shown)) {
     res = { ok: false, error: "the app's claimed copy differs from the post shown — not sent" };
   } else {
-    try { res = await runInTab(tab.id, ad.send, [action]); } catch (e) { res = { ok: false, error: String((e && e.message) || e) }; }
+    try { res = await send(action); } catch (e) { res = { ok: false, error: String((e && e.message) || e) }; }
     res = res || { ok: false, error: 'no result from adapter' };
   }
+  if (res.uncertain) return res; // Keep the claim; never retry an ambiguous Graph POST.
   const rep = await socialPostJson('/social/outbox/result', { id: action.id, ok: !!res.ok, url: res.url, uri: res.uri, error: res.error });
   // reported:false — the app didn't record the outcome, so it still shows 'sending'.
   return { ...res, reported: rep.status === 200 && !!(rep.body && rep.body.ok) };

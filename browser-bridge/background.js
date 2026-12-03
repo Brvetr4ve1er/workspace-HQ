@@ -10,7 +10,8 @@
 // never in module-scope variables (those die when the worker is unloaded).
 
 importScripts('endpoint-guard.js', 'assist.js', 'grab-rules.js', 'grab.js');   // 0.7.0: endpoint guard (every token-bearing fetch), pairing + Brief badge, "Find the best version"
-importScripts('social.js');   // SOCIAL BINDING: socialTick (read) + socialSend (approved write)
+importScripts('providers/facebook-pages.js', 'facebook-pages.js', 'social.js');   // SOCIAL BINDING: socialTick (read) + socialSend (approved write)
+const ACCOUNT_PROVIDERS = Object.freeze({ 'facebook-page': { prepare: (action) => HQPages.prepare(action) } });
 importScripts('social-switch.js');   // 0.9.0: the periodic social read is OFF until the owner switches it on in the popup
 importScripts('claude-sync.js');   // CLAUDE SYNC (0.6.0): paced read-only claude.ai -> /claude/sync
 
@@ -129,7 +130,12 @@ chrome.runtime.onMessage.addListener((msg, sender, reply) => {
   // 'grab:save' is ONE image or video the owner pressed Save on in the popup (grab.js re-checks the sender, the single entry,
   // the site and the file type). There is no message for saving several.
   if (msg && msg.type === 'grab:save') { HQGrab.enqueue(msg, sender).then(reply).catch(() => reply({ ok: false, message: "Can't save this one" })); return true; }
-  if (msg && msg.type === 'social:send' && msg.action) { socialSend(msg.action).then(reply); return true; }
+  if (msg?.type === 'social:send' || ['pages:connect','pages:refresh','pages:remove','pages:list'].includes(msg?.type)) {
+    if (sender.id !== chrome.runtime.id || sender.url !== chrome.runtime.getURL('popup.html') || sender.tab) return false;
+    const task = msg.type === 'social:send' ? socialSend(msg.action) : HQPages.run(msg);
+    task.then(reply).catch((e) => reply({ ok: false, error: e.message }));
+    return true;
+  }
   if (msg && msg.type === 'social:set') { socialSwSet(msg.on === true).then(reply).catch((e) => reply({ on: false, error: String(e) })); return true; }
   if (msg && msg.type === 'social:sync') { socialTick().then(() => reply({ ok: true })).catch((e) => reply({ ok: false, error: String(e) })); return true; }
   // popup "check again": deliver queued focus sessions now instead of on the next alarm

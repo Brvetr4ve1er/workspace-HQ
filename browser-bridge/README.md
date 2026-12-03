@@ -61,6 +61,8 @@ supported there.
 Pause anytime from the popup. While paused, no tab activity and no social
 reads are sent. Pausing doesn't block a post you approve & send yourself.
 
+**Facebook Pages through the official API (0.10.0).** Open **Facebook Pages** in the paired popup to connect a Page and refresh its recent posts. Page tokens live in extension session storage. Select the Page in the desktop dashboard, then review the destination and approve in the popup. [Setup and exact capabilities](../docs/social-pages.md).
+
 ## Install (load unpacked)
 
 1. Open `chrome://extensions`.

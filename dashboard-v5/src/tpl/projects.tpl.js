@@ -132,6 +132,8 @@ export default String.raw`        <sc-if value="{{ v.projects }}" hint-placehold
             <!-- v5: Projects › Vercel & Supabase (2026-10-26, data overhaul Front D3) — data/accounts.json through the owner's own CLI logins (read-only); Open asks main (hq:accounts-open), which opens only a Vercel / Supabase link listed in the snapshot -->
             <sc-if value="{{ isAccounts }}" hint-placeholder-val="{{ false }}">
               <div style="display:flex;flex-direction:column;gap:16px;max-width:980px">
+                <!-- v5: the first official social provider, inside Projects / Accounts -->
+                <hq-social-pages></hq-social-pages>
                 <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><span style="font-size:19px">Vercel &amp; Supabase</span><span style="flex:1"></span><button type="button" onClick="{{ acRefresh }}" disabled="{{ acRefreshOff }}" title="{{ acRefreshTip }}" style="height:30px;padding:0 12px;border-radius:8px;border:1px solid var(--frame);background:var(--card);color:var(--text);font-family:var(--term);font-size:12px;cursor:pointer">{{ acRefreshLabel }}</button></div>
                 <section data-ac="vercel" style="display:flex;flex-direction:column;gap:12px">
                   <div style="display:flex;gap:10px;align-items:baseline"><span style="font-family:var(--term);font-size:11px;letter-spacing:.02em;text-transform:lowercase;font-weight:500;color:var(--muted)">▲ Vercel</span><span style="font-size:12px;color:var(--faint)">{{ vcHead }}</span></div>

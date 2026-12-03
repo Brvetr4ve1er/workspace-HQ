@@ -1216,6 +1216,7 @@ if (!app.requestSingleInstanceLock()) {
     const moneyApi = require('./money').init({ ipcMain, dataDir: DATA, getWin: () => win });   // money space: data/money/state.json (IPC-CONTRACT hq:money:*)
     const cosmosCtl = require('./cosmos').init({ ipcMain, dataDir: DATA, getWin: () => win, castSend });   // Cosmos space: data/cosmos/ (IPC-CONTRACT hq:cosmos:*)
     const useLogApi = require('./use-log').init({ ipcMain, appLog });   // usage counter: hq:use → one 'use' line in the day log (IPC-CONTRACT hq:use)
+    require('./social-pages').init({ ipcMain, dataDir: DATA, getWin: () => win, useMark: useLogApi.mark });
     require('./security').init({ ipcMain, getWin: () => win, dataDir: DATA, safeStorage, shell, clipboard, appLog });   // Security space: vault reader (keepassxc-cli on stdin), breach check, data/security/ (IPC-CONTRACT hq:security:*; main window only, refresh never logged)
     require('./money-access').init({ ipcMain, dataDir: DATA });   // Settings › "Claude sessions may read Money (words only)": the ONLY writer of data/money/access.json, off by default (IPC-CONTRACT hq:money-access:*)
     require('./machine-history').init({ ipcMain, dataDir: DATA });   // System › Machine › How the PC changed: read-only history + the daily folder-size copy, off the boot path (IPC-CONTRACT hq:machine-history:read)

@@ -76,7 +76,8 @@ const today = () => new Date().toISOString().slice(0, 10);
 // nothing here can publish. See docs/sync/CONTRACT.md "Social bridge sidecars".
 // ---------------------------------------------------------------------------
 
-const SOCIAL_PLATFORMS = ['bluesky', 'mastodon', 'reddit', 'x', 'instagram', 'threads', 'facebook', 'linkedin', 'youtube'];
+const pageModule = () => import('../../dashboard/social-pages.js').then((m) => m.default);
+const SOCIAL_PLATFORMS = ['facebook-page', 'bluesky', 'mastodon', 'reddit', 'x', 'instagram', 'threads', 'facebook', 'linkedin', 'youtube'];
 // op -> platforms whose send ALWAYS refuses (server.test.mjs pins this against browser-bridge/social.js)
 const NEVER_SENDS = { post: ['instagram', 'youtube'], reply: ['instagram', 'youtube', 'linkedin'] };
 const SOCIAL_TEXT_MAX = 3000;   // generous staging cap; per-platform limits enforced by the adapter at send
@@ -99,7 +100,15 @@ function normPlatform(p) {
 }
 // Append a staged outbox action. THE ONLY write-path Claude has — status is
 // always 'staged'; a human must approve+send from the extension popup.
-function stageAction(op, args) {
+async function stageAction(op, args) {
+  const pages = await pageModule();
+  if (normPlatform(args.platform) === 'facebook-page') {
+    if (op !== 'post') throw new ToolError('Facebook Pages support top-level text posts.');
+    return pages.stage(DATA, args.target, args.text, 'mcp');
+  }
+  return pages.withLock(DATA, () => stageOtherAction(op, args));
+}
+function stageOtherAction(op, args) {
   const platform = normPlatform(args.platform);
   const text = String(args.text || '').trim();
   if (!text) throw new ToolError('text required');
@@ -412,13 +421,13 @@ const TOOLS = [
   // ---- SOCIAL BINDING (confirm-gated staging; the read tools went with the Social tab, 2026-10-28) ----
   {
     name: 'hq_social_post',
-    description: 'STAGE a new top-level post for review. Does NOT publish — it appends a staged action to the outbox; you must click Approve & Send in the WorkspaceHQ Bridge extension popup to actually post. There is no way for Claude to send it. Reddit top-level posts require target (subreddit, without r/) + title. The send half can only publish posts on bluesky, mastodon, reddit, x and linkedin today: instagram and youtube posts are refused here at stage time (the send can never succeed: text-only posting is unsupported), and threads/facebook stage but only send once the owner pastes a captured doc_id into browser-bridge/social.js.',
+    description: 'STAGE a new top-level post for review. Does NOT publish — it appends a staged action to the outbox; you must click Approve & Send in the WorkspaceHQ Bridge extension popup to actually post. There is no way for Claude to send it. For a connected Facebook Page use platform facebook-page and target = exact numeric Page ID. The Page name is resolved locally. Reddit top-level posts require target (subreddit, without r/) + title. The send half can only publish posts on bluesky, mastodon, reddit, x and linkedin today: instagram and youtube posts are refused here at stage time (the send can never succeed: text-only posting is unsupported), and threads/facebook stage but only send once the owner pastes a captured doc_id into browser-bridge/social.js.',
     inputSchema: {
       type: 'object',
       properties: {
         platform: { type: 'string', description: `target platform: ${SOCIAL_PLATFORMS.join(', ')}` },
         text: { type: 'string', maxLength: SOCIAL_TEXT_MAX, description: 'the post body' },
-        target: { type: 'string', description: 'platform destination — e.g. a Reddit subreddit (without the r/). Ignored where not applicable.' },
+        target: { type: 'string', description: 'platform destination — the Facebook Page ID for facebook-page, or a Reddit subreddit (without the r/). Ignored where not applicable.' },
         title: { type: 'string', description: 'post title — required for a Reddit top-level post; ignored where the platform has no title.' },
       },
       required: ['platform', 'text'],
@@ -443,19 +452,21 @@ const TOOLS = [
   },
   {
     name: 'hq_social_outbox',
-    description: 'List outbox actions and their status (staged / sending / sent / failed / canceled). Read-only view of what is waiting for your approval and what has gone out. Optional status filter. sending = the human approved it and the extension claimed it (claimed_at) — the publish is in flight and it can no longer be canceled; a claim with no result for 10+ minutes may be stuck, and only the owner can release it back to staged after checking the platform (released_at marks that). A canceled action with sent_after_cancel:true was published anyway (the human-approved send finished after the cancel landed) — sent_at and result say when and where it went live.',
+    description: 'List outbox actions and their status (staged / sending / sent / failed / canceled). Read-only view of what is waiting for your approval and what has gone out. Set include_pages to read the last connected Page snapshot, including Page IDs, names and recent published posts. Optional status filter. sending = the human approved it and the extension claimed it (claimed_at) — the publish is in flight and it can no longer be canceled; a claim with no result for 10+ minutes may be stuck, and only the owner can release it back to staged after checking the platform (released_at marks that). A canceled action with sent_after_cancel:true was published anyway (the human-approved send finished after the cancel landed) — sent_at and result say when and where it went live.',
     inputSchema: {
       type: 'object',
-      properties: { status: { type: 'string', description: 'filter: staged | sending | sent | failed | canceled' } },
+      properties: { include_pages: { type: 'boolean', description: 'Include the latest Facebook Page snapshot from the paired browser.' }, status: { type: 'string', description: 'filter: staged | sending | sent | failed | canceled' } },
       additionalProperties: false,
     },
-    run(args) {
+    async run(args) {
       const f = args.status ? String(args.status).toLowerCase() : null;
       // sent_after_cancel / canceled_at / claimed_at / released_at: additive outbox fields (CONTRACT.md, social bridge amendments)
       const actions = socialOutbox().actions
         .filter((a) => !f || a.status === f)
         .map((a) => ({ id: a.id, platform: a.platform, op: a.op, status: a.status, text: a.text, reply_to: a.reply_to, target: a.target, title: a.title, staged_at: a.staged_at, claimed_at: a.claimed_at ?? null, released_at: a.released_at ?? null, sent_at: a.sent_at, result: a.result, error: a.error, canceled_at: a.canceled_at ?? null, sent_after_cancel: a.sent_after_cancel === true }));
-      return { count: actions.length, actions };
+      const result = { count: actions.length, actions };
+      if (args.include_pages === true) result.facebookPages = (await pageModule()).list(DATA);
+      return result;
     },
   },
   {
@@ -467,16 +478,19 @@ const TOOLS = [
       required: ['id'],
       additionalProperties: false,
     },
-    run(args) {
-      const id = String(args.id || '').trim();
-      if (!id) throw new ToolError('id required');
-      const d = socialOutbox();
-      const a = d.actions.find((x) => x.id === id);
-      if (!a) throw new ToolError(`unknown outbox id "${id}"`);
-      if (a.status !== 'staged') return { ok: false, id, reason: `cannot cancel — status is "${a.status}"` };
-      a.status = 'canceled';
-      writeSocialOutbox(d);
-      return { ok: true, id, status: 'canceled' };
+    async run(args) {
+      const pages = await pageModule();
+      return pages.withLock(DATA, () => {
+        const id = String(args.id || '').trim();
+        if (!id) throw new ToolError('id required');
+        const d = socialOutbox();
+        const a = d.actions.find((x) => x.id === id);
+        if (!a) throw new ToolError(`unknown outbox id "${id}"`);
+        if (a.status !== 'staged') return { ok: false, id, reason: `cannot cancel — status is "${a.status}"` };
+        a.status = 'canceled';
+        writeSocialOutbox(d);
+        return { ok: true, id, status: 'canceled' };
+      });
     },
   },
 ];
