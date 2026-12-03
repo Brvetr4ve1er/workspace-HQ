@@ -27,6 +27,8 @@ grep the channel name).
 
 | `window.hq` method | Channel | Args | Returns | Primary surface |
 |---|---|---|---|---|
+| `socialPages.read()` | `hq:pages:read` | — | `{updated,pages,drafts}` or `{error}` | Projects / Accounts, main frame |
+| `socialPages.stage(id,text)` | `hq:pages:stage` | numeric Page ID as string, 1–3000 characters | `{ok,id,platform,target,op,status}` or `{error}` | Projects / Accounts, main frame |
 | **Scan & project ops** | | | | |
 | `runScan()` | `hq:scan` | — | `true` (fire-and-forget; results arrive via rebuilt `data.js` + reload) | main |
 | `openRepo(relPath)` | `hq:open-repo` | project-relative path | — | main |

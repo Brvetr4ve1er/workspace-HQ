@@ -34,7 +34,7 @@ function loadWorker({ store = {}, alarms = {} } = {}) {
   const alarmMap = { ...alarms };
   const chrome = {
     storage: { local: { get: async (k) => ({ [k]: store[k] }), set: async (o) => { Object.assign(store, o); }, remove: async (k) => { delete store[k]; } } },
-    runtime: { onInstalled: ev('onInstalled'), onStartup: ev('onStartup'), onMessage: ev('onMessage') },
+    runtime: { id: 'fixture', getURL: (file) => 'chrome-extension://fixture/' + file, onInstalled: ev('onInstalled'), onStartup: ev('onStartup'), onMessage: ev('onMessage') },
     tabs: { onActivated: { addListener() {} }, onUpdated: { addListener() {} }, query: async (q) => { log.tabQueries.push(q || {}); return []; } },
     windows: { onFocusChanged: { addListener() {} }, WINDOW_ID_NONE: -1 },
     idle: { onStateChanged: { addListener() {} }, setDetectionInterval() {} },
@@ -57,10 +57,10 @@ function loadWorker({ store = {}, alarms = {} } = {}) {
   const readCount = () => reads;
   const boot = async () => { await Promise.all(L.onStartup.map((fn) => fn())); await settle(); };
   const alarm = async (name) => { for (const fn of L.onAlarm) fn({ name }); await settle(); };
-  const message = async (msg) => {
+  const message = async (msg, sender = { id: 'fixture', url: chrome.runtime.getURL('popup.html') }) => {
     for (const fn of L.onMessage) {
       let done; const p = new Promise((r) => { done = r; });
-      const ret = fn(msg, {}, (x) => done(x));
+      const ret = fn(msg, sender, (x) => done(x));
       if (ret === true) { const out = await p; await settle(); return out; }
     }
     return undefined;
@@ -309,8 +309,8 @@ test('manifest: permissions and host permissions are exactly the 0.8.0 set (the 
   assert.deepEqual(MANIFEST.optional_host_permissions, ['https://*/*', 'https://claude.ai/*']);
   assert.equal(MANIFEST.background.service_worker, 'background.js');
 });
-test('manifest: version is 0.9.0 (the app route /health bridge string stays 0.8.0 on purpose)', { skip: MANIFEST.version !== '0.9.0' && 'PENDING the shared edit: manifest.json is still ' + MANIFEST.version }, () => {
-  assert.equal(MANIFEST.version, '0.9.0');
+test('manifest: the Pages bridge carries the social switch', () => {
+  assert.equal(MANIFEST.version, '0.10.0');
 });
 
 const README = rd('README.md');
@@ -318,4 +318,11 @@ const SOCIAL_SECTION = README.slice(README.indexOf('**Social feeds'), README.ind
 test('README: the Social section says the periodic read is OFF by default and where the toggle is', { skip: !/off by default/i.test(SOCIAL_SECTION) && 'PENDING the shared edit: README.md still says the read runs every 5 minutes' }, () => {
   assert.match(SOCIAL_SECTION, /off by default/i);
   assert.match(SOCIAL_SECTION, /popup/i);
+});
+
+test('only the extension popup can request a Page publish or token change', async () => {
+  const w = loadWorker();
+  for (const msg of [{type:'social:send', action:{id:'draft'}}, {type:'pages:remove', id:'123'}]) {
+    assert.equal(await w.message(msg, { id: 'fixture', url: 'https://example.org', tab: { id: 4 } }), undefined);
+  }
 });

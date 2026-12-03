@@ -907,6 +907,8 @@ function createFake(opts) {
     ['reach.notifyTest', () => ({ ok: true })],   // the test notification (hqFake.set('reach.notifyTest', { ok:false, reason:'not supported' }) answers the refusal)
     ['reach.briefFile', (action) => (action === 'pick' ? { ok: true, folderName: 'Phone Notes', written: true } : action === 'clear' ? { ok: true, folderName: null, fileLeft: false, note: 'Turned off.' } : { error: 'Unknown action' })],   // the phone brief file (hq:reach:brief-file); the fake never writes anything
     ['logDecision', WRITE], ['learn', WRITE], ['archiveProject', WRITE], ['reviveProject', WRITE], ['markQuestDone', WRITE], ['actedOn', WRITE],
+    ['socialPages.read', () => ({ updated: null, pages: [], drafts: [] })],
+    ['socialPages.stage', () => ({ error: 'Connect a Page in the desktop app.' })],
     ['healthScan', () => ({ organs: [] })], ['healthFix', () => ({ ok: true, output: 'fake fix ran' })], ['pcOpenFolder', () => true], ['githubRefresh', () => ({ state: 'signed-out', at: '2026-01-01T00:00:00.000Z', error: 'fake' })], ['githubOpen', () => true], ['accountsRefresh', () => ({ v: 1, vercel: { state: 'signed-out', at: '2026-01-01T00:00:00.000Z', error: 'fake' }, supabase: { state: 'no-cli', at: '2026-01-01T00:00:00.000Z', error: 'fake' } })], ['accountsOpen', () => true], ['vaultOpen', (name, how) => ({ ok: true, how })],
     ['getSessions', () => []], ['sessionStart', () => ({ jobId: 'j-fake' })], ['sessionKill', WRITE],
     ['sessionDiff', () => ({ files: [], stat: '' })], ['onSessionOutput', 'on:hq:session-output'], ['onClaudeSessions', 'on:hq:claude-sessions'],

@@ -98,6 +98,10 @@ contextBridge.exposeInMainWorld('hq', {
   pcOpenFolder: (p) => ipcRenderer.invoke('hq:pc-open-folder', p),   // only a folder listed in the current disk breakdown
   githubRefresh: () => ipcRenderer.invoke('hq:github-refresh'),   // re-reads the account through the owner's gh login
   githubOpen: (u) => ipcRenderer.invoke('hq:github-open', u),   // only a github.com link listed in the current snapshot
+  socialPages: {
+    read: () => ipcRenderer.invoke('hq:pages:read'),
+    stage: (id, text) => ipcRenderer.invoke('hq:pages:stage', id, text),
+  },
   accountsRefresh: () => ipcRenderer.invoke('hq:accounts-refresh'),   // re-reads Vercel + Supabase through the owner's CLI logins
   accountsOpen: (u) => ipcRenderer.invoke('hq:accounts-open', u),   // only a Vercel / Supabase link listed in the current snapshot
 

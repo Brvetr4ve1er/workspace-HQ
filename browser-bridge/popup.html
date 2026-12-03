@@ -83,6 +83,15 @@
     <div class="note">Reads your own claude.ai chats with claude.ai's own page requests — read-only, at most one every 2 s, only while a claude.ai tab is open — and sends them only to WorkspaceHQ on this PC. These requests are not a public API: claude.ai may change or rate-limit them; sync then pauses and says so. A chat over 4 MB is skipped and counted. Only your first claude.ai organization is synced.</div>
   </section>
 
+  <details id="pages-panel" class="blk">
+    <summary>Facebook Pages</summary>
+    <label class="field">Page access token
+      <input id="page-token" type="password" autocomplete="off" spellcheck="false" />
+    </label>
+    <div class="acts"><button id="pages-connect" class="btn">Connect Page</button><button id="pages-refresh" class="mini">Refresh Pages</button></div>
+    <div class="note">Use one Meta Page token per Page. Tokens last for this browser session.</div>
+    <div id="pages-list"></div><div id="pages-status" class="meta" role="status"></div>
+  </details>
   <section id="social-auto" class="blk"></section>
 
   <label class="row">
@@ -119,6 +128,7 @@
   <script src="grab-rules.js"></script>
   <script src="grab-scan.js"></script>
   <script src="grab-popup.js"></script>
+  <script src="pages-popup.js"></script>
   <script src="popup.js"></script>
 </body>
 </html>

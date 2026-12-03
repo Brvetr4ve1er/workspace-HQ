@@ -32,7 +32,7 @@ export const NAV = [
   { id: 'security', label: 'Security', glyph: '⚿' },   // v5: Security space (batch 4), the 11th destination, no number key
 ];
 export const SUBS = {
-  projects: [['grid', 'Grid'], ['map', 'Map'], ['archived', 'Archived'], ['github', 'GitHub'], ['accounts', 'Vercel & Supabase'], ['clients', 'Clients']],
+  projects: [['grid', 'Grid'], ['map', 'Map'], ['archived', 'Archived'], ['github', 'GitHub'], ['accounts', 'Accounts'], ['clients', 'Clients']],
   tasks: [['ranked', 'Ranked'], ['byproject', 'By project'], ['ideas', 'Ideas & risks']],
   automations: [['runnable', 'Runnable'], ['library', 'Library'], ['scheduled', 'Scheduled']],
   claude: [['chats', 'Chats'], ['projects', 'Projects'], ['sessions', 'Sessions'], ['crew', 'Crew']],

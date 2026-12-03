@@ -36,6 +36,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
 
+const pages = require('./social-pages');
 const MAX_RESULT_BODY = 64 * 1024;
 // A claim with no result for this long may be released back to 'staged' by the
 // owner (POST /social/outbox/release). Never automatically.
@@ -118,6 +119,25 @@ function handleRoute(req, res, { url, send, token, dataDir }) {
   const outboxFile = path.join(dataDir, 'social', 'outbox.json');
   const accountsFile = path.join(dataDir, 'social', 'accounts.json');
 
+  if (req.method === 'POST' && url === '/social/page-snapshot') {
+    if (!token || !authed) { send(403, { ok: false, error: 'pair the browser first' }); return true; }
+    readBody(req, (err, body) => {
+      if (err) { send(err === 'too big' ? 413 : 400, { ok: false }); return; }
+      try { pages.saveSnapshot(dataDir, body); send(200, { ok: true }); }
+      catch (e) { send(e.code ? 500 : 400, { ok: false, error: 'Could not save Page snapshot.' }); }
+    }, 512 * 1024);
+    return true;
+  }
+
+  // Protect the shared outbox across desktop, extension and MCP. All mutations
+  // inside the callback are synchronous. A busy result is safe to try again.
+  function readMutation(callback) {
+    readBody(req, (err, body) => {
+      try { pages.withLock(dataDir, () => callback(err, body)); }
+      catch (e) { send(e.message.startsWith('Outbox busy') ? 409 : 500, { ok: false, error: 'Outbox unavailable. Try again.' }); }
+    });
+  }
+
   // The extension polls this for work to do. It only ever sees STAGED actions —
   // the human approves+sends from the popup; this never hands out a "send now".
   if (req.method === 'GET' && url === '/social/outbox') {
@@ -131,7 +151,7 @@ function handleRoute(req, res, { url, send, token, dataDir }) {
   // Extension reports the outcome of a post the human approved+sent.
   if (req.method === 'POST' && url === '/social/outbox/result') {
     if (!authed) { send(403, { ok: false, error: 'forbidden' }); return true; }
-    readBody(req, (err, body) => {
+    readMutation((err, body) => {
       if (err) { send(err === 'too big' ? 413 : 400, { ok: false, error: String(err) }); return; }
       if (!isBodyObj(body)) { send(400, NOT_OBJ); return; }
       const id = clamp(String(body.id || ''), 80);
@@ -183,7 +203,7 @@ function handleRoute(req, res, { url, send, token, dataDir }) {
   // a Skip / second click can't race the send.
   if (req.method === 'POST' && url === '/social/outbox/claim') {
     if (!authed) { send(403, { ok: false, error: 'forbidden' }); return true; }
-    readBody(req, (err, body) => {
+    readMutation((err, body) => {
       if (err) { send(err === 'too big' ? 413 : 400, { ok: false, error: String(err) }); return; }
       if (!isBodyObj(body)) { send(400, NOT_OBJ); return; }
       const id = clamp(String(body.id || ''), 80);
@@ -216,7 +236,7 @@ function handleRoute(req, res, { url, send, token, dataDir }) {
   // CONTRACT.md 2026-10-07: check the platform first, the stuck send may be live.
   if (req.method === 'POST' && url === '/social/outbox/release') {
     if (!authed) { send(403, { ok: false, error: 'forbidden' }); return true; }
-    readBody(req, (err, body) => {
+    readMutation((err, body) => {
       if (err) { send(err === 'too big' ? 413 : 400, { ok: false, error: String(err) }); return; }
       if (!isBodyObj(body)) { send(400, NOT_OBJ); return; }
       const id = clamp(String(body.id || ''), 80);
@@ -252,7 +272,7 @@ function handleRoute(req, res, { url, send, token, dataDir }) {
   // twin is hq_social_cancel (mcp/workspacehq/server.mjs); both obey the same gate.
   if (req.method === 'POST' && url === '/social/outbox/cancel') {
     if (!authed) { send(403, { ok: false, error: 'forbidden' }); return true; }
-    readBody(req, (err, body) => {
+    readMutation((err, body) => {
       if (err) { send(err === 'too big' ? 413 : 400, { ok: false, error: String(err) }); return; }
       const r = cancelStaged(outboxFile, body && body.id);
       send(r.code, r.body);
@@ -308,11 +328,11 @@ function cancelStaged(outboxFile, rawId) {
 // Bounded body reader — accumulate raw chunks, decode once (multibyte-safe).
 // On overflow drop the buffer and keep draining (never hold an unbounded body
 // in RAM); the 413 is answered from 'end', never req.destroy().
-function readBody(req, cb) {
+function readBody(req, cb, limit = MAX_RESULT_BODY) {
   const chunks = []; let size = 0, tooBig = false;
   req.on('data', (c) => {
     size += c.length;
-    if (size > MAX_RESULT_BODY) { tooBig = true; chunks.length = 0; return; }   // keep draining, keep nothing
+    if (size > limit) { tooBig = true; chunks.length = 0; return; }   // keep draining, keep nothing
     if (!tooBig) chunks.push(c);
   });
   req.on('end', () => {

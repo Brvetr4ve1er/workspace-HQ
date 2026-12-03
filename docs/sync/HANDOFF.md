@@ -12,6 +12,13 @@ BREAKS: anything that changes the other lane's world (contract, files, hotkeys)
 
 ---
 
+## 2026-12-03 · FROM frontend · feat/social-connections-pages
+DONE: Projects / Accounts shows recent Facebook Page posts, local drafts and delivery status. The paired Bridge resolves the Page token and publishes approved text with Graph. The existing MCP can read Page snapshots and stage for a specific Page.
+IN-FLIGHT: owner-side Meta authorization and Windows smoke test.
+BREAKS: additive Page sidecar and two main-frame IPC methods. Install both desktop and Bridge updates together.
+
+---
+
 ## 2026-11-21 · FROM frontend (Lantern look: the app's own Cinzel) · main @ eaab582 plus this commit
 DONE: the owner said yes (2026-11-21) to bundling Cinzel for the Lantern look's headings. `dashboard-v5/fonts/Cinzel-Bold-latin.woff2` and `Cinzel-Bold-latin-ext.woff2` (Cinzel 700, latin and latin-ext subsets, 23 KB together) with `fonts/OFL-Cinzel.txt` (SIL OFL 1.1, The Cinzel Project Authors). The two `@font-face` rules sit in `styles/lantern.css` only, so nothing loads while the look is off; `font-display: swap` shows Georgia while the file loads. `font-src 'self'` already allows it. Tests: `styles/lantern.test.mjs` now pins the only two url()s, the two faces, real woff2 files and the licence (20 pass); cdp `lantern-skin` checks the face really loads, `lantern-leave` that no Cinzel face stays declared after the look leaves. No vals, template, golden or stamp change.
 GATE `node tools/gates.mjs --native`: main 2026/0, hub 205/0, money 261/0, cosmos 473/0, renderer 2036/0 (1 skip), tools 282/0 (1 skip), selftest combos=3707 0/0/0, cdp 185/186, five native checks exit 0. The miss is the known flake `workbench-skin` (it reads a colour while the palette sheet is still applying; the message shows the two values equal); it passed 3 of 3 alone.

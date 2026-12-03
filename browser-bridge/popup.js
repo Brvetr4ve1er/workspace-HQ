@@ -316,6 +316,7 @@ $('approve').addEventListener('click', async () => {
   // reported:false — published, but the app didn't record it (it stays 'sending' there):
   // say so, so nobody releases + re-approves a post that is already live.
   if (res && res.ok && res.reported === false) flash('sent ✓' + (res.url ? ` · ${res.url}` : '') + ' · the app did not record it (it still says sending) — it is live, don\'t release it', 'ok', 15_000);
+  else if (res?.uncertain) flash(res.error, 'bad', 15000);
   else if (res && res.ok) flash('sent ✓' + (res.url ? ` · ${res.url}` : ''), 'ok', 8000);
   else flash('not sent — ' + ((res && res.error) || 'no result from the extension'), 'bad', 10_000);
   await settle();

@@ -49,6 +49,10 @@ localhost).
 One global hotkey: `Ctrl+Alt+X` (quick-run). With nothing typed it leads with what needs you; Tab switches to Go mode (any space, view or project). The summon, snip, recorder and Studio hotkeys went
 with their features on 2026-10-28.
 
+## Facebook Pages
+
+Open **Projects → Accounts → Facebook Pages** to read recent posts and stage a text post for a specific Page. The paired browser extension handles the Page token and publishes after your approval. [Connect a Page and use the local GPT tools](docs/social-pages.md).
+
 ## Run it (PowerShell)
 
 Every command here runs from the repo root.
