@@ -4,12 +4,17 @@ This first social connector runs on the existing Windows desktop and its Chrome,
 
 ## Run on your PC
 
-From a checkout containing this change, open PowerShell in the repository root. Use the existing Node installation (Node 24 or 25 recommended for the local MCP server).
+From a checkout containing this change, open **Command Prompt** in the repository root. Use the existing Node installation (Node 24 or 25 recommended for the local MCP server).
 
-```powershell
-npm ci --prefix dashboard
-npm start --prefix dashboard
+For a first install or a repair, save your work and right-click the **WorkspaceHQ** icon in the Windows notification area (under the **^** arrow if hidden), then choose **Quit**. Closing the window leaves the app running in the tray. Run:
+
+```bat
+npm ci --include=dev --prefix dashboard && npm start --prefix dashboard
 ```
+
+For later launches, run `npm start --prefix dashboard` on its own.
+
+**If Windows reports EBUSY on electron/dist/icudtl.dat:** Windows still has the file open. An interrupted clean install can leave the local Electron command missing. Quit WorkspaceHQ as above and rerun the combined command. If the lock returns, open [Microsoft Process Explorer](https://learn.microsoft.com/en-us/sysinternals/downloads/process-explorer), choose **Find → Find Handle or DLL**, and search for `icudtl.dat`. Match the result to this checkout’s `dashboard\node_modules\electron\dist\icudtl.dat`, close its owning process, then retry.
 
 1. Load the repository's `browser-bridge` directory as an unpacked extension in your browser. If you already have it, reload that extension and restart Workspace HQ. Open the extension, expand **Settings**, choose **Pair with WorkspaceHQ**, and match the displayed code.
 2. In [Meta Graph API Explorer](https://developers.facebook.com/tools/explorer/), select your own Meta app. Authorize a user with the Page's create-content task. Request `pages_show_list`, `pages_read_engagement` and `pages_manage_posts`, then use the token menu to select the specific **Page access token**. Meta determines eligibility and any review requirements for accounts outside your app roles. [Meta's token guide](https://developers.facebook.com/docs/graph-api/guides/explorer/) · [Page publishing requirements](https://developers.facebook.com/docs/graph-api/reference/page/feed/)
