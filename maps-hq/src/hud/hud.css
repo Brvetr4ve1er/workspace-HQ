@@ -107,10 +107,10 @@ button { cursor: pointer; background: none; border: 0; padding: 0; }
 .mk-job.k-fire.u-red svg { animation: flicker 1.6s ease-in-out infinite; }
 .mk-hq { width: 30px; height: 30px; }
 .mk-hq svg { width: 30px; height: 30px; filter: drop-shadow(0 0 6px rgba(52, 208, 232, 0.7)); }
-.district-card { pointer-events: none; text-align: center; transform: translateY(-4px); }
-.dc-name { font-family: var(--display); font-size: 13px; letter-spacing: 0.2em; text-transform: uppercase; color: var(--brass); text-shadow: 0 1px 2px #000, 0 0 8px rgba(10, 20, 32, 0.9); white-space: nowrap; }
-.dc-prog { font-family: var(--mono); font-size: 10px; color: var(--ice-dim); text-shadow: 0 1px 2px #000; }
-.district-card.k-outskirts .dc-name { color: var(--ice-dim); }
+.district-card { pointer-events: none; text-align: center; }
+.dc-name { font-family: var(--display); font-size: calc(26px * var(--label-scale, 1)); letter-spacing: 0.32em; text-transform: uppercase; color: var(--brass); text-shadow: 0 0 10px rgba(10, 20, 32, 0.95), 0 0 2px #000; white-space: nowrap; }
+.dc-prog { font-family: var(--mono); font-size: calc(12px * var(--label-scale, 1)); letter-spacing: 0.12em; color: var(--ice); opacity: 0.75; text-shadow: 0 0 6px #000; }
+.district-card.k-outskirts .dc-name { color: var(--ice-dim); font-size: calc(19px * var(--label-scale, 1)); }
 @keyframes flicker { 0%, 100% { opacity: 1; } 50% { opacity: 0.7; } }
 @media (prefers-reduced-motion: reduce) { .mk-job.k-fire.u-red svg { animation: none; } .mk-job { transition: none; } }
 

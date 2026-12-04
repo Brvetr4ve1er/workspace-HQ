@@ -12,12 +12,12 @@ import type { DistrictKind, OpenTarget, Severity, WorldState, WProject, WRank } 
 import { chamferedRect, hash, offset, polar, type Pt } from './geo';
 
 export const DEFAULT_HQ: Pt = [3.0588, 36.7538]; // a city centre, used only until the owner sets their own pin
-export const DISTRICT_RING_M = 1300;
-export const OUTSKIRTS_RING_M = 2300;
+export const DISTRICT_RING_M = 800;
+export const OUTSKIRTS_RING_M = 1400;
 export const SECTORS = 12;
 export const OUTSKIRT_SLOTS = 48;
-export const PLOT_M = 70;
-export const FOOTPRINT_M = 42;
+export const PLOT_M = 60;
+export const FOOTPRINT_M = 40;
 
 export type JobKind = 'contract' | 'errand' | 'commission' | 'quickwin' | 'fire';
 export const JOB_KINDS: JobKind[] = ['contract', 'fire', 'errand', 'commission', 'quickwin'];
@@ -31,7 +31,7 @@ export type Job = {
   districtId: string | null; projectId: string | null; at: Pt; target: OpenTarget | null; verb: string;
 };
 export type District = {
-  id: string; name: string; kind: DistrictKind | 'outskirts'; center: Pt; labelAt: Pt; ring: Pt[] | null;
+  id: string; name: string; kind: DistrictKind | 'outskirts'; center: Pt; labelAt: Pt; ring: Pt[] | null; side: number; sizeM: number;
   fixer: (Pt & { label?: string }) | null; fixerLabel: string | null; projectIds: string[];
   progress: { have: number; need: number; word: string };
 };
@@ -134,6 +134,7 @@ export function buildWorld(state: WorldState): World {
     let center: Pt;
     let labelAt: Pt;
     let ring: Pt[] | null = null;
+    let side = 0, sizeM = 0;
 
     if (d.kind === 'outskirts') {
       center = polar(hq, OUTSKIRTS_RING_M, 200);
@@ -146,7 +147,7 @@ export function buildWorld(state: WorldState): World {
     } else {
       const sector = pickSpread(id, SECTORS, sectorTaken);
       center = polar(hq, DISTRICT_RING_M, (sector * 360) / SECTORS);
-      const side = gridSide(members.length);
+      side = gridSide(Math.max(members.length, 9)); // at least 5 x 5, so the district has streets and fabric around its repos
       const mid = (side * side - 1) / 2;
       const taken = new Set<number>([mid]); // the centre plot holds the district's name card
       for (const pid of members) {
@@ -155,13 +156,13 @@ export function buildWorld(state: WorldState): World {
         const gy = Math.floor(s / side) - (side - 1) / 2;
         buildings.push(makeBuilding(projById.get(pid)!, id, offset(center, gx * PLOT_M, -gy * PLOT_M), quests));
       }
-      const size = side * PLOT_M + 40;
-      ring = chamferedRect(center, size, size, PLOT_M * 0.8);
-      labelAt = offset(center, 0, size / 2 + 12); // the name card stands on the district's north edge
+      sizeM = side * PLOT_M + 40;
+      ring = chamferedRect(center, sizeM, sizeM, PLOT_M * 0.8);
+      labelAt = polar(center, sizeM * 0.62 + 30, (sector * 360) / SECTORS); // the name sits outside the wall, away from HQ, so neighbours never collide
     }
 
     districts.push({
-      id, name: d.name, kind: d.kind, center, labelAt, ring, fixer, fixerLabel: pinned?.fixer?.label ?? null, projectIds: members,
+      id, name: d.name, kind: d.kind, center, labelAt, ring, side, sizeM, fixer, fixerLabel: pinned?.fixer?.label ?? null, projectIds: members,
       progress: progressOf(d.kind, members, state, projById),
     });
   }

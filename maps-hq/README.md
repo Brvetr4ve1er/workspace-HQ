@@ -72,7 +72,8 @@ src/world/model.ts     the city: districts, sticky plots, buildings, jobs, legen
 src/world/source.ts    key handling, /world/state, /world/open, fixture in dev (tested)
 src/world/fixture.ts   the invented city
 src/map/style.ts       Arcanum basemap styles (OpenMapTiles and Protomaps schemas)
-src/map/MapView.tsx    districts, routes, extruded buildings, DOM markers
+src/world/ground.ts    the city's own ground: plateau, contours, ring road, avenues, walls, streets, fabric, lit floors (pure, tested)
+src/map/MapView.tsx    ground + districts, extruded buildings, painted district names, DOM markers
 src/hud/Hud.tsx        rank, the Brief board, legend, selection card
 src/hud/Radar.tsx      SVG radar around the camera
 ```
