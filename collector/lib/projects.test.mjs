@@ -23,3 +23,20 @@ test('buildProject returns a product with id, level, metrics', () => {
   assert.ok(p.metrics.git_safety);
   assert.ok(typeof p.level === 'number');
 });
+
+test('batch 12: the filtered secret count and the new flags pass through to risk_security; the quest says files', () => {
+  const raw = (sec) => ({ ...rp, security: sec });
+  const p = buildProject(raw({ secret_count: 3, secrets: [{ pattern: 'generic_secret_assignment', file: 'a/x.js' }], secret_files_capped: false, secrets_in_tests: 5, secrets_in_tests_files: [] }), { prevProj: new Map(), enrichProj: {}, config: GCFG });
+  assert.equal(p.metrics.risk_security.secrets_found, 3);
+  assert.equal(p.metrics.risk_security.secret_files_capped, false);
+  assert.equal(p.metrics.risk_security.secrets_in_tests, 5);
+  assert.ok(p.side_quests.some((q) => q.id.endsWith('-secrets') && /Rotate the keys in 3 files/.test(q.title)));
+  const capped = buildProject(raw({ secret_count: 25, secrets: [], secret_files_capped: true, secrets_in_tests: 0 }), { prevProj: new Map(), enrichProj: {}, config: GCFG });
+  assert.ok(capped.side_quests.some((q) => /Rotate the keys in 25\+ files/.test(q.title)));
+  const testsOnly = buildProject(raw({ secret_count: 0, secrets: [], secret_files_capped: false, secrets_in_tests: 7 }), { prevProj: new Map(), enrichProj: {}, config: GCFG });
+  assert.equal(testsOnly.metrics.risk_security.secrets_found, 0);
+  assert.ok(!testsOnly.side_quests.some((q) => q.id.endsWith('-secrets')), 'test-only hits raise no quest');
+  const old = buildProject(raw({ secret_count: 0, secrets: [] }), { prevProj: new Map(), enrichProj: {}, config: GCFG });
+  assert.equal(old.metrics.risk_security.secret_files_capped, false);
+  assert.equal(old.metrics.risk_security.secrets_in_tests, 0);
+});

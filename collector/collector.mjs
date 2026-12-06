@@ -13,6 +13,8 @@ import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { describeFolder, looseFiles, detectVaultPaths, mergeVaults, findOwnRepos, autoId, stackMarkers } from './lib/discovery.mjs';
 import os from 'node:os';
+import { walkSource as walkTree } from './lib/source-walk.mjs';
+import { CODE_RULE_NAMES } from './lib/secrets.mjs';
 
 const COLLECTOR_VERSION = '1.0.0';
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -31,17 +33,13 @@ const OUT_PATH = argOf('--out', path.join(__dirname, '..', 'data', 'raw-metrics.
 const PRUNE = new Set(cfg.prune_dirs);
 const PRUNE_PAT = (cfg.prune_dir_patterns || []).map((p) => new RegExp(p, 'i'));
 const SRC_EXT = new Set(cfg.source_ext);
-const SECRET_RES = (cfg.secret_patterns || []).map((s) => {
+// Secret rules live in code (lib/secrets.mjs); a config rule with another name still applies.
+const EXTRA_SECRET_RES = (cfg.secret_patterns || []).filter((s) => !CODE_RULE_NAMES.includes(s.name)).map((s) => {
   // Support a leading (?i) inline flag (not valid in JS) by hoisting it to the flags arg.
   let src = s.re, flags = '';
   if (src.startsWith('(?i)')) { src = src.slice(4); flags = 'i'; }
   return { name: s.name, re: new RegExp(src, flags) };
 });
-const TODO_RE = /\b(TODO|FIXME|HACK|XXX)\b/;
-// Deterministic test-presence signals: a filename like foo.test.ts / bar.spec.jsx,
-// or any source file living under a conventional test directory.
-const TEST_FILE_RE = /(^|[._-])(test|spec)\.[mc]?[jt]sx?$/i;
-const TEST_DIRS = new Set(['__tests__', '__test__', 'test', 'tests', 'spec', 'specs']);
 
 // ---- helpers ----
 function git(absPath, gitArgs) {
@@ -99,54 +97,9 @@ function shouldPrune(name) {
   return PRUNE_PAT.some((re) => re.test(name));
 }
 
-// Single pruned pass: file count, LOC, TODO/FIXME, secrets, newest mtime.
+// Single pruned pass (lib/source-walk.mjs): file count, LOC, TODO/FIXME, secret candidates, newest mtime.
 function walkSource(absPath) {
-  let files = 0, loc = 0, todo = 0, newest = 0, test_files = 0;
-  const newest3 = [];   // 3 most-recently-modified source files (for the re-entry ramp)
-  const secrets = [];
-  const stack = [absPath];
-  while (stack.length) {
-    const dir = stack.pop();
-    const inTestDir = TEST_DIRS.has(path.basename(dir).toLowerCase());
-    let entries;
-    try { entries = fs.readdirSync(dir, { withFileTypes: true }); } catch { continue; }
-    for (const e of entries) {
-      const full = path.join(dir, e.name);
-      if (e.isDirectory()) {
-        if (e.name === '.git' || shouldPrune(e.name)) continue;
-        stack.push(full);
-      } else if (e.isFile()) {
-        const ext = path.extname(e.name).toLowerCase();
-        if (!SRC_EXT.has(ext)) continue;
-        files++;
-        if (inTestDir || TEST_FILE_RE.test(e.name)) test_files++;
-        let content;
-        try {
-          const st = fs.statSync(full);
-          if (st.mtimeMs > newest) newest = st.mtimeMs;
-          const rel = path.relative(absPath, full).replace(/\\/g, '/');
-          if (newest3.length < 3) { newest3.push({ p: rel, m: st.mtimeMs }); newest3.sort((a, b) => a.m - b.m); }
-          else if (st.mtimeMs > newest3[0].m) { newest3[0] = { p: rel, m: st.mtimeMs }; newest3.sort((a, b) => a.m - b.m); }
-          if (st.size > 2_000_000) continue; // skip giant/minified bundles for line+secret work
-          content = fs.readFileSync(full, 'utf8');
-        } catch { continue; }
-        loc += content.length ? content.split('\n').length : 0;
-        if (TODO_RE.test(content)) {
-          const m = content.match(new RegExp(TODO_RE, 'g'));
-          todo += m ? m.length : 0;
-        }
-        if (secrets.length < 25) {
-          for (const s of SECRET_RES) {
-            if (s.re.test(content)) {
-              secrets.push({ pattern: s.name, file: path.relative(ROOT, full).replace(/\\/g, '/') });
-              break;
-            }
-          }
-        }
-      }
-    }
-  }
-  return { files, loc, todo_fixme: todo, test_files, recent_files: newest3.sort((a, b) => b.m - a.m).map((x) => x.p), secrets, newest_mtime: newest };
+  return walkTree(absPath, { root: ROOT, shouldPrune, srcExt: SRC_EXT, extraSecretRes: EXTRA_SECRET_RES });
 }
 
 // Deterministic "maturity" signals from cheap existence checks at the project root.
@@ -331,7 +284,7 @@ function collectProduct(p) {
       has_package_json: sig.has_package_json,
       dep_count: sig.dep_count,
     },
-    security: { secret_count: code.secrets.length, secrets: code.secrets },
+    security: { secret_count: code.secrets.length, secrets: code.secrets, secret_files_capped: code.secret_files_capped, secrets_in_tests: code.secrets_in_tests, secrets_in_tests_files: code.secrets_in_tests_files },
     disk,
     activity: {
       last_commit: g.last_commit_date ? g.last_commit_date.slice(0, 10) : null,

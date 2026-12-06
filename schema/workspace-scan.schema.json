@@ -532,6 +532,8 @@
               "properties": {
                 "score": { "enum": ["low", "medium", "high"] },
                 "secrets_found": { "type": "integer", "minimum": 0 },
+                "secret_files_capped": { "type": "boolean" },
+                "secrets_in_tests": { "type": "integer", "minimum": 0 },
                 "stale_deps": { "type": "boolean" },
                 "flags": {
                   "type": "array",
