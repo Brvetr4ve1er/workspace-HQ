@@ -64,7 +64,7 @@ test('each rule fires on its condition, with its severity and action', () => {
   put('money-empty', ['passwords-reused', 'low', { kind: 'go', tab: 'security', sub: 'health' }, sec({ counts: { reused: 2 } })]);
   put('passwords-reused', ['footprint-stale', 'low', { kind: 'go', tab: 'security' }, sec({ refreshedAt: iso(40 * D) })]);
   put('footprint-stale', ['email-2fa-first', 'low', { kind: 'go', tab: 'security', sub: 'setup' }, sec({ walkthroughStarted: true, email2faDone: false })]);
-  put('claude-sync', ['scan-unfinished', 'med', { kind: 'scan' }, withSenses({}, { lastRun: { v: 1, by: 'nightly', startedAt: iso(3 * H), updatedAt: iso(3 * H), endedAt: iso(2 * H), state: 'failed', end: true, steps: [{ name: 'step', status: 'failed' }] } })]);
+  put('scan-stale', ['scan-unfinished', 'med', { kind: 'scan' }, withSenses({}, { lastRun: { v: 1, by: 'nightly', startedAt: iso(3 * H), updatedAt: iso(3 * H), endedAt: iso(2 * H), state: 'failed', end: true, steps: [{ name: 'step', status: 'failed' }] } })]);
   assert.deepEqual(cases.map((c) => c[0]), RULES, 'one case per rule, in rule order');
   for (const [rule, severity, action, inputs] of cases) {
     const b = run(inputs);

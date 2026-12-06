@@ -51,8 +51,8 @@ test('readLastRun keeps counts only', () => {
   assert.equal(v.notRun, 1);
 });
 
-test('it is a rule of the Brief: last in RULES, worded for the tray, and computeBrief shows it', () => {
-  assert.equal(RULES[RULES.length - 1], 'scan-unfinished');
+test('it is a rule of the Brief: right after scan-stale in RULES, worded for the tray, and computeBrief shows it', () => {
+  assert.equal(RULES[RULES.indexOf('scan-stale') + 1], 'scan-unfinished');
   assert.ok(Object.hasOwn(WORDING, 'scan-unfinished'));
   const b = computeBrief({ scan: { scan: { date: iso(NOW - 3600e3) }, projects: [], quests: [] }, liveScan: { state: 'done', endedAt: iso(NOW - 3600e3), code: 0 }, pc: null, lastRun: rec({ state: 'failed', end: true }) }, { now: new Date(NOW) });
   assert.ok(b.items.some((i) => i.rule === 'scan-unfinished'));

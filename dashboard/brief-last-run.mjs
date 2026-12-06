@@ -1,7 +1,7 @@
 // The Brief's 'scan-unfinished' rule: the last scan run did not finish. PURE: no IO, no clock (ctx.now is passed in).
 //
 //   LAST_RUN_FN = { 'scan-unfinished': (ctx) => item fields | null }   same contract as SENSE_FNS in brief-senses.mjs;
-//     brief-core.mjs Object.assigns it into RULE_FNS and lists 'scan-unfinished' last in RULES.
+//     brief-core.mjs Object.assigns it into RULE_FNS and lists 'scan-unfinished' right after 'scan-stale' in RULES.
 //   readLastRun(doc) → null | { startedAt, updatedAt, state, end, by, total, notRun, failed }   a validated, name-free view of data/.last-run.json
 //     (written only by run-pipeline.ps1 through tools/pipeline-steps.ps1, CONTRACT 2026-12-06). Step NAMES never leave this file: the Brief says counts.
 //
