@@ -10,7 +10,8 @@
 
 import fs from 'node:fs';
 import path from 'node:path';
-import { spawnSync, execFileSync } from 'node:child_process';
+import { spawnSync } from 'node:child_process';
+import { findClaude } from './lib/claude-cli.mjs';
 import { fileURLToPath } from 'node:url';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -19,23 +20,7 @@ const MODEL = arg('--model', 'sonnet'); // a CLI alias: always the current Sonne
 const REPORTS_DIR = arg('--reports-dir', 'C:/Users/ROG STRIX/Documents/VEEMO CORTEX/30_Areas/Workspace Status');
 const DATA = path.join(__dirname, '..', 'data');
 
-// Node 20.12+/22+ refuse to spawn a .cmd/.bat without a shell (EINVAL), which made every
-// scan since then log "claude CLI not found" and carry the August enrichment forward.
-// Prefer the real binary behind the npm shim; fall back to the shim through a shell.
-function findClaude() {
-  const npm = process.env.HQ_CLAUDE_NPM_DIR || path.join(process.env.APPDATA || 'C:/Users/ROG STRIX/AppData/Roaming', 'npm');
-  const cands = [
-    { cmd: path.join(npm, 'node_modules', '@anthropic-ai', 'claude-code', 'bin', 'claude.exe'), shell: false },
-    { cmd: path.join(npm, 'claude.cmd'), shell: true },
-    { cmd: 'claude', shell: true },
-  ];
-  for (const c of cands) {
-    if (!c.shell && !fs.existsSync(c.cmd)) continue;
-    try { execFileSync(c.shell ? JSON.stringify(c.cmd) : c.cmd, ['--version'], { stdio: 'ignore', shell: c.shell, timeout: 20_000 }); return c; }
-    catch { /* next */ }
-  }
-  return null;
-}
+// Finding the Claude command-line tool lives in lib/claude-cli.mjs (shared with weekly-narrator.mjs).
 
 function previousScan() {
   try {

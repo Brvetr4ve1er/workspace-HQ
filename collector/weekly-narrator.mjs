@@ -4,18 +4,13 @@
 // Weekly Saga card. Degrades to a static stats recap if `claude` CLI missing/failing.
 import fs from 'node:fs';
 import path from 'node:path';
-import { spawnSync, execFileSync } from 'node:child_process';
+import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { findClaude, explainClaudeFailure } from './lib/claude-cli.mjs';   // the one way to find the tool (shared with enrich.mjs)
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const DATA_DIR = path.join(__dirname, '..', 'data');
 const argIdx = process.argv.indexOf('--reports-dir');
 const REPORTS_DIR = argIdx > -1 ? process.argv[argIdx + 1] : 'C:/Users/ROG STRIX/Documents/VEEMO CORTEX/30_Areas/Workspace Status';
-
-function findClaude() {
-  const cands = ['C:/Users/ROG STRIX/AppData/Roaming/npm/claude.cmd', 'claude'];
-  for (const c of cands) { try { execFileSync(c, ['--version'], { stdio: 'ignore' }); return c; } catch {} }
-  return null;
-}
 
 const files = fs.readdirSync(REPORTS_DIR)
   .filter((f) => /^Workspace Status \d{4}-\d{2}-\d{2}\.json$/.test(f))
@@ -51,17 +46,29 @@ try {
   };
 } catch { /* no telemetry yet */ }
 
-const staticRecap = `## Week recap — ${week.start} → ${week.end}\n\n- Level: ${week.level_start} → ${week.level_end} (+${week.xp_gain} XP)\n- Health Δ: ${week.health_delta >= 0 ? '+' : ''}${week.health_delta}\n- Quests completed: ${week.completed_quests.length}\n- New achievements: ${week.achievements.length}\n\n_(No claude CLI — install for an AI-written narrative.)_`;
+const staticRecap = `## Week recap — ${week.start} → ${week.end}\n\n- Level: ${week.level_start} → ${week.level_end} (+${week.xp_gain} XP)\n- Health Δ: ${week.health_delta >= 0 ? '+' : ''}${week.health_delta}\n- Quests completed: ${week.completed_quests.length}\n- New achievements: ${week.achievements.length}`;
 
 const claude = findClaude();
 let narrative = staticRecap;
 let ai = false;
-if (claude) {
+let fallbackReason = null;   // set when no model wrote the text: 'no-cli' | 'timeout' | 'exit' | 'empty' (CONTRACT 2026-12-06)
+const NARRATOR_TIMEOUT_MS = 90000;
+const withNote = (n) => staticRecap + '\n\n_(' + n.text + ')_';
+if (!claude) {
+  const n = explainClaudeFailure(null);
+  narrative = withNote(n); fallbackReason = n.reason;
+  console.log('[narrator] ' + n.text + ' Using the static recap.');
+} else {
   const prompt = `You're the hype-narrator for a gamified workspace dashboard. Read this week's data and write a SHORT, ENERGETIC weekly recap (markdown, ~150 words). Lead with the biggest win, name specific projects, use 2-3 emojis, end with a "next week" line. No filler.\n\n${JSON.stringify(week, null, 2)}`;
   // Unattended run: load NO MCP tools (not even a user-scope registration).
-  const r = spawnSync(claude, ['-p', '--strict-mcp-config', '--mcp-config', path.join(__dirname, '..', 'tools', 'empty-mcp.json')], { input: prompt, encoding: 'utf8', maxBuffer: 16 * 1024 * 1024, timeout: 90000 });
-  if (r.status === 0 && (r.stdout || '').trim()) { narrative = r.stdout.trim(); ai = true; }
-  else console.log('[narrator] claude failed, using static recap');
+  const EMPTY_MCP = path.join(__dirname, '..', 'tools', 'empty-mcp.json');
+  const r = spawnSync(claude.shell ? JSON.stringify(claude.cmd) : claude.cmd, ['-p', '--strict-mcp-config', '--mcp-config', claude.shell ? '"' + EMPTY_MCP + '"' : EMPTY_MCP], { input: prompt, encoding: 'utf8', maxBuffer: 16 * 1024 * 1024, timeout: NARRATOR_TIMEOUT_MS, killSignal: 'SIGKILL', shell: claude.shell });
+  if (!r.error && r.status === 0 && (r.stdout || '').trim()) { narrative = r.stdout.trim(); ai = true; }
+  else {
+    const n = explainClaudeFailure(r, { timeoutMs: NARRATOR_TIMEOUT_MS });
+    narrative = withNote(n); fallbackReason = n.reason;
+    console.log('[narrator] ' + n.text + ' Using the static recap.');
+  }
 }
 
 const dest = path.join(REPORTS_DIR, `Weekly Recap ${week.end}.md`);
@@ -75,6 +82,7 @@ const recap = {
   generated_at: new Date().toISOString(),
   ai_narrative: ai,
   narrative_md: narrative,
+  ...(fallbackReason ? { fallback_reason: fallbackReason } : {}),
   stats: {
     xp_gain: week.xp_gain,
     level_start: week.level_start,
