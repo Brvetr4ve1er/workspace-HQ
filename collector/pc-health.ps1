@@ -11,6 +11,17 @@ function Try-Val($block, $default = $null) { try { & $block } catch { $default }
 $__sw = [Diagnostics.Stopwatch]::StartNew()
 function Mark($what) { if ($env:HQ_PC_TRACE) { [Console]::Error.WriteLine(('{0,6} ms  {1}' -f $__sw.ElapsedMilliseconds, $what)) } }
 
+# --- MEMORY (first, before any folder sizing, so the scan's own load is not what is measured) ---
+# Three samples of the performance counters, 0.7 s apart; pc-health.mjs takes the median.
+# Available MBytes counts the standby cache Windows can hand back at once, which is the honest pressure number.
+$memSamples = @()
+for ($i = 0; $i -lt 3; $i++) {
+  $p = Try-Val { Get-CimInstance Win32_PerfFormattedData_PerfOS_Memory | Select-Object -First 1 }
+  if ($p) { $memSamples += [PSCustomObject]@{ availMB = [double]$p.AvailableMBytes; commitPct = [double]$p.PercentCommittedBytesInUse } }
+  if ($i -lt 2) { Start-Sleep -Milliseconds 700 }
+}
+Mark 'memory samples'
+
 # --- CPU ------------------------------------------------------------------
 $cpu = Try-Val { Get-CimInstance Win32_Processor }
 $cpuLoad = Try-Val { [int](($cpu | Measure-Object -Property LoadPercentage -Average).Average) } 0
@@ -100,44 +111,75 @@ Mark 'disk+storage'
 # Where the space went: robocopy /L lists without copying and totals bytes fast.
 # Top-level folders of the user profile, plus the children of AppData\Local
 # (caches, WSL/Docker disks, browser profiles live there). Time-boxed.
-function Size-Of($dir) {
-  $out = robocopy $dir NULL /L /S /NJH /BYTES /NFL /NDL /XJ /R:0 /W:0 /MT:16 2>$null
+function Size-Of($dir, $extra = @()) {
+  $out = robocopy $dir NULL /L /S /NJH /BYTES /NFL /NDL /XJ /R:0 /W:0 /MT:16 @extra 2>$null
   $line = ($out | Select-String -Pattern '^\s*Bytes\s*:' | Select-Object -First 1).Line
   if (-not $line) { return $null }
-  $num = ($line -split ':', 2)[1].Trim() -split '\s+' | Select-Object -First 1
+  # the Bytes row reads: Total, Copied, Skipped, ... With /L and a filter (/MINAGE) only the Copied column is what matched
+  $cols = @(($line -split ':', 2)[1].Trim() -split '\s+')
+  $num = if ($extra.Count -gt 0 -and $cols.Count -gt 1) { $cols[1] } else { $cols[0] }
   [double]$num
 }
 $hogBudget = [Diagnostics.Stopwatch]::StartNew()
 $hogPartial = $false
+# batch 12: the folders that usually hold the space are sized FIRST, as fixed rows, so a time-out can never hide them
+$fixedDirs = @(
+  [PSCustomObject]@{ FullName = $env:LOCALAPPDATA },
+  [PSCustomObject]@{ FullName = $env:APPDATA },
+  [PSCustomObject]@{ FullName = $env:ProgramFiles },
+  [PSCustomObject]@{ FullName = $env:SystemRoot }
+) | Where-Object { $_.FullName }
 # (Try-Val runs its block in a child scope, so each call returns its list instead of appending)
 $notLink = { -not ($_.Attributes -band [IO.FileAttributes]::ReparsePoint) }
 $hogDirs = @(
   @(Try-Val { Get-ChildItem -LiteralPath $env:USERPROFILE -Directory -Force | Where-Object $notLink | Where-Object { $_.Name -ne 'AppData' } } @()) +
-  @(Try-Val { Get-ChildItem -LiteralPath $env:LOCALAPPDATA -Directory -Force | Where-Object $notLink } @()) +
-  @(Try-Val { Get-Item -LiteralPath $env:APPDATA -Force } @())
+  @(Try-Val { Get-ChildItem -LiteralPath $env:LOCALAPPDATA -Directory -Force | Where-Object $notLink } @())
 )
 # Sizing every folder takes ~30 s, so pc-health.mjs caches the result and sets
 # HQ_PC_SKIP_HOGS=1 while that cache is fresh (hogs = $null then means "not measured this run").
 $hogs = @()
 $hogsMeasured = -not $env:HQ_PC_SKIP_HOGS
-if (-not $hogsMeasured) { $hogDirs = @() }
-foreach ($d in $hogDirs) {
-  if ($hogBudget.Elapsed.TotalSeconds -gt 45) { $hogPartial = $true; break }
+if (-not $hogsMeasured) { $hogDirs = @(); $fixedDirs = @() }
+# AppData\Local and \Roaming contain their own children: those are listed too, but the fixed rows are the totals
+foreach ($d in $fixedDirs) {
+  if ($hogBudget.Elapsed.TotalSeconds -gt 75) { $hogPartial = $true; break }
   $b = Size-Of $d.FullName
-  if ($b -ne $null -and $b -ge 256MB) { $hogs += [PSCustomObject]@{ path = $d.FullName; gb = [math]::Round($b / 1GB, 1) } }
+  if ($b -ne $null) { $hogs += [PSCustomObject]@{ path = $d.FullName; gb = [math]::Round($b / 1GB, 1); fixed = $true } }
 }
-$hogs = @($hogs | Sort-Object gb -Descending | Select-Object -First 12)
+foreach ($d in $hogDirs) {
+  if ($hogBudget.Elapsed.TotalSeconds -gt 75) { $hogPartial = $true; break }
+  $b = Size-Of $d.FullName
+  if ($b -ne $null -and $b -ge 256MB) { $hogs += [PSCustomObject]@{ path = $d.FullName; gb = [math]::Round($b / 1GB, 1); fixed = $false } }
+}
+$hogs = @($hogs)
 $recycleGB = Try-Val { [math]::Round([double]((New-Object -ComObject Shell.Application).NameSpace(10).Items() | Measure-Object -Property Size -Sum).Sum / 1GB, 2) } $null
 
 Mark 'hogs'
 # --- STARTUP --------------------------------------------------------------
-$startupItems = @(Try-Val { Get-CimInstance Win32_StartupCommand | Select-Object -ExpandProperty Name | Sort-Object -Unique } @())
+# Win32_StartupCommand still lists entries the owner switched off in Task Manager. The switch lives in StartupApproved
+# (first byte: 02/06 enabled, 03/07 disabled); pc-health.mjs does the join, here only the raw facts are read.
+$startupCommands = @(Try-Val { Get-CimInstance Win32_StartupCommand | ForEach-Object { [PSCustomObject]@{ name = [string]$_.Name; location = [string]$_.Location } } } @())
+$startupApproved = @()
+foreach ($scope in @(@('hkcu', 'HKCU:'), @('hklm', 'HKLM:'))) {
+  foreach ($kind in @('Run', 'Run32', 'StartupFolder')) {
+    $key = $scope[1] + '\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\' + $kind
+    Try-Val {
+      $props = Get-ItemProperty -LiteralPath $key
+      foreach ($pr in $props.PSObject.Properties) {
+        if ($pr.Name -like 'PS*') { continue }
+        $v = $pr.Value
+        if ($v -is [byte[]] -and $v.Length -gt 0) { $script:startupApproved += [PSCustomObject]@{ scope = $scope[0]; kind = $(if ($kind -eq 'StartupFolder') { 'folder' } else { 'run' }); name = [string]$pr.Name; flag = [int]$v[0] } }
+      }
+    }
+  }
+}
+$startupItems = @($startupCommands | ForEach-Object { $_.name } | Sort-Object -Unique)
 $startupCount = $startupItems.Count
 
 Mark 'startup'
 # --- UPDATES (days since most recent hotfix) ------------------------------
 $lastHotfix = Try-Val { (Get-HotFix | Where-Object { $_.InstalledOn } | Sort-Object InstalledOn -Descending | Select-Object -First 1).InstalledOn }
-$updateDays = Try-Val { [int]((Get-Date) - $lastHotfix).TotalDays } $null
+$updateDays = Try-Val { [int][math]::Floor(((Get-Date) - $lastHotfix).TotalDays) } $null
 $rebootPending = Try-Val {
   (Test-Path 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\WindowsUpdate\Auto Update\RebootRequired') -or
   (Test-Path 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Component Based Servicing\RebootPending')
@@ -145,12 +187,19 @@ $rebootPending = Try-Val {
 
 Mark 'updates'
 # --- TEMP debt ------------------------------------------------------------
-$tempBytes = Try-Val {
-  $t = 0.0
-  foreach ($p in (@($env:TEMP, "$env:SystemRoot\Temp") | Select-Object -Unique)) { $b = Size-Of $p; if ($b) { $t += $b } }
-  $t
-} 0
-$tempGB = Try-Val { [math]::Round([double]$tempBytes / 1GB, 2) } 0
+# Total and "older than 7 days" (robocopy /MINAGE:7). A root that cannot be read is NAMED, not counted as 0.
+$tempUnreadable = @()
+$tempBytes = 0.0
+$tempOldBytes = 0.0
+foreach ($p in (@($env:TEMP, "$env:SystemRoot\Temp") | Select-Object -Unique)) {
+  $b = Try-Val { Size-Of $p } $null
+  $o = Try-Val { Size-Of $p @('/MINAGE:7') } $null
+  if ($b -eq $null) { $tempUnreadable += ($p -replace [regex]::Escape($env:USERPROFILE), '~'); continue }
+  $tempBytes += $b
+  if ($o -ne $null) { $tempOldBytes += $o }
+}
+$tempGB = [math]::Round([double]$tempBytes / 1GB, 2)
+$tempOldGB = [math]::Round([double]$tempOldBytes / 1GB, 2)
 
 Mark 'temp'
 # --- NETWORK --------------------------------------------------------------
@@ -167,17 +216,22 @@ $batt = Try-Val { $battRow.EstimatedChargeRemaining } $null
 # BatteryStatus 2 = on AC; the run-time estimate is 71582788 (= "unknown") while plugged in
 $plugged = Try-Val { if ($battRow) { [int]$battRow.BatteryStatus -eq 2 -or [int]$battRow.BatteryStatus -ge 6 } else { $null } } $null
 $runtimeMin = Try-Val { $r = [int]$battRow.EstimatedRunTime; if ($r -gt 0 -and $r -lt 6000) { $r } else { $null } } $null
+# Full-charge capacity versus design: the only honest wear reading Windows gives without admin (root\wmi)
+$battFullmWh = Try-Val { [double](Get-CimInstance -Namespace root\wmi -ClassName BatteryFullChargedCapacity | Select-Object -First 1).FullChargedCapacity } $null
+$battDesignmWh = Try-Val { [double](Get-CimInstance -Namespace root\wmi -ClassName BatteryStaticData | Select-Object -First 1).DesignedCapacity } $null
 $powerPlan = Try-Val { $l = powercfg /getactivescheme; if ($l -match '\(([^)]+)\)') { $Matches[1] } else { $null } } $null
 
 Mark 'power'
 # --- UPTIME ---------------------------------------------------------------
 $uptimeHrs = Try-Val { [math]::Round(((Get-Date) - $os.LastBootUpTime).TotalHours, 1) } $null
 
-$primary = $gpus | Sort-Object vramGB -Descending | Select-Object -First 1
+# the discrete NVIDIA adapter by name when there is one (sorting by VRAM flips between adapters); else the biggest
+$primary = $gpus | Where-Object { $_.name -match 'nvidia' } | Select-Object -First 1
+if (-not $primary) { $primary = $gpus | Sort-Object vramGB -Descending | Select-Object -First 1 }
 
 [PSCustomObject]@{
   cpuLoad = $cpuLoad; cpuName = $cpuName; cpuCores = $cpuCores; cpuMHz = $cpuMHz
-  memTotalKB = $memTotalKB; memFreeKB = $memFreeKB
+  memTotalKB = $memTotalKB; memFreeKB = $memFreeKB; memSamples = $memSamples
   gpuName = if ($primary) { $primary.name } else { 'Unknown GPU' }
   gpuVramGB = if ($primary) { $primary.vramGB } else { 0 }
   gpuDriverDate = if ($primary) { $primary.driverDate } else { $null }
@@ -186,10 +240,10 @@ $primary = $gpus | Sort-Object vramGB -Descending | Select-Object -First 1
   topRam = $topRam; topCpu = $topCpu
   diskFreeGB = $diskFreeGB; diskTotalGB = $diskTotalGB; diskCount = $diskCount
   storage = $storage; hogs = if ($hogsMeasured) { $hogs } else { $null }; hogsPartial = $hogPartial; recycleGB = $recycleGB
-  startupCount = $startupCount; startupItems = $startupItems
+  startupCount = $startupCount; startupItems = $startupItems; startupCommands = $startupCommands; startupApproved = $startupApproved
   updateDays = $updateDays; rebootPending = $rebootPending
-  tempGB = $tempGB
+  tempGB = $tempGB; tempOldGB = $tempOldGB; tempUnreadable = $tempUnreadable
   pingMs = $pingMs; net = $net
-  battery = $batt; plugged = $plugged; runtimeMin = $runtimeMin; powerPlan = $powerPlan
+  battery = $batt; plugged = $plugged; runtimeMin = $runtimeMin; powerPlan = $powerPlan; battFullmWh = $battFullmWh; battDesignmWh = $battDesignmWh
   uptimeHrs = $uptimeHrs
 } | ConvertTo-Json -Compress -Depth 5
