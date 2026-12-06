@@ -81,3 +81,26 @@ test('the palette: Security is listed under Go to with an empty hint, and a quer
   const found = (c.paletteItems().groups.find((g) => g.name === 'Go to') || { items: [] }).items.map((i) => i.label);
   assert.ok(found.includes('Home') && !found.includes('Security'), 'a "1" finds the destination with that digit only: ' + found.join(','));
 });
+
+// ---- batch 12 dish 5: the rail says how old the browser data is ----
+test('the rail: browser data last seen days ago says "No browser data since <date>" and never "now:"', () => {
+  const old = new Date(Date.now() - 4 * 86400000).toISOString();
+  const b = { captured: true, updated: old, lastSignalAt: old, firstEventAt: new Date(Date.now() - 6 * 86400000).toISOString(), by_domain: [{ domain: 'docs.example.org', focus_ms: 90 * 60000 }] };
+  const store = createStore({ scans: [scan('2026-10-02', [proj('a')], { browser: b })] }, null);
+  localStorage.clear(); sessionStorage.clear();
+  const c = new Component({ store, previewState: 'live', startTab: 'home', theme: 'dark', pet: false });
+  const card = c.renderVals().amb.find((a) => a.label === 'Screen time');
+  assert.match(card.sub, /^No browser data since [A-Z][a-z]{2} \d{1,2}$/);
+  assert.ok(!card.sub.includes('now:'));
+});
+
+test('the rail: fresh browser data says its real window, from the scan\'s own timestamps', () => {
+  const recent = new Date(Date.now() - 3 * 60000).toISOString();
+  const b = { captured: true, updated: recent, lastSignalAt: recent, firstEventAt: new Date(Date.now() - 2 * 86400000).toISOString(), by_domain: [{ domain: 'docs.example.org', focus_ms: 90 * 60000 }] };
+  const store = createStore({ scans: [scan('2026-10-02', [proj('a')], { browser: b })] }, null);
+  localStorage.clear(); sessionStorage.clear();
+  const c = new Component({ store, previewState: 'live', startTab: 'home', theme: 'dark', pet: false });
+  const card = c.renderVals().amb.find((a) => a.label === 'Screen time');
+  assert.match(card.sub, /^browser focus \u00b7 [A-Z][a-z]{2} \d{1,2}( - [A-Z][a-z]{2} \d{1,2})?$/);
+  assert.equal(card.title, '1h 30m');
+});
