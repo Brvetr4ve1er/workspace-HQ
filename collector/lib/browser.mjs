@@ -21,8 +21,9 @@ function signalTimes(activity, now) {
   const cands = [];
   const upd = Date.parse(a.updated);
   if (Number.isFinite(upd)) cands.push(upd);
+  // the extension stamps a live tab with the START of the visit and sends focus_ms = now - start, so the moment it was sent is ts + focus_ms
   const lts = Number(a.live && a.live.ts);
-  if (Number.isFinite(lts) && lts > 0) cands.push(lts);
+  if (Number.isFinite(lts) && lts > 0) cands.push(lts + (Math.max(0, Number(a.live.focus_ms)) || 0));
   let first = null;
   for (const e of Array.isArray(a.events) ? a.events : []) {
     const t = Number(e && e.ts);

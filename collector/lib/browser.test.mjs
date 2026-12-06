@@ -123,3 +123,11 @@ test('a future timestamp (clock skew) does not push lastSignalAt past now', () =
   const b = buildBrowser(activity, projects, { now: T0 });
   assert.equal(b.lastSignalAt, new Date(T0).toISOString());
 });
+
+test('a live tab counts as seen when it was SENT (visit start + focus_ms), so a long visit is not called stale', () => {
+  // the visit began 40 minutes ago; the extension sent it 2 minutes ago, so focus_ms is 38 minutes. updated is old on purpose.
+  const activity = { updated: new Date(T0 - min(60)).toISOString(), live: { domain: 'localhost', host: 'localhost:5500', port: '5500', ts: T0 - min(40), focus_ms: min(38) }, events: [{ domain: 'a.example', ts: T0 - min(50), focus_ms: 1 }] };
+  const b = buildBrowser(activity, projects, { now: T0 });
+  assert.equal(b.current.live, true);
+  assert.equal(b.lastSignalAt, new Date(T0 - min(2)).toISOString());
+});
