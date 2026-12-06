@@ -7,6 +7,33 @@
 // Output: a deterministic `browser` block for latest.json. Pure over its inputs
 // (no clock reads) so the golden harness stays stable: it aggregates whatever is
 // in the file; the rolling-window pruning happens on the ingest side.
+//
+// Freshness (batch 12): the caller may pass opts.now (ms). Then "current" is null once the newest
+// sign of life from the extension is more than LIVE_MS old, so a days-old tab is never called "now".
+// lastSignalAt / firstEventAt are recorded either way (CONTRACT 2026-12-06).
+export const LIVE_MS = 10 * 60 * 1000;
+
+const isoOf = (ms) => (Number.isFinite(ms) ? new Date(ms).toISOString() : null);
+
+// The newest sign of life: the live tab's ts, any event's ts, or the ingest time ('updated'). Never later than `now`.
+function signalTimes(activity, now) {
+  const a = activity || {};
+  const cands = [];
+  const upd = Date.parse(a.updated);
+  if (Number.isFinite(upd)) cands.push(upd);
+  const lts = Number(a.live && a.live.ts);
+  if (Number.isFinite(lts) && lts > 0) cands.push(lts);
+  let first = null;
+  for (const e of Array.isArray(a.events) ? a.events : []) {
+    const t = Number(e && e.ts);
+    if (!Number.isFinite(t) || t <= 0) continue;
+    cands.push(t);
+    if (first === null || t < first) first = t;
+  }
+  let last = cands.length ? Math.max(...cands) : null;
+  if (last !== null && Number.isFinite(now) && last > now) last = now;
+  return { last, first };
+}
 
 const slug = (s) => String(s || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
 
@@ -45,10 +72,14 @@ function assignProject(ev, ctx) {
   return null;
 }
 
-export function buildBrowser(activity, projects = []) {
+export function buildBrowser(activity, projects = [], opts = {}) {
+  const now = opts && Number.isFinite(opts.now) ? opts.now : null;
+  const sig = signalTimes(activity, now);
+  const lastSignalAt = isoOf(sig.last), firstEventAt = isoOf(sig.first);
   if (!activity || !Array.isArray(activity.events) || !activity.events.length) {
-    return { captured: false, updated: activity?.updated || null, current: null, by_domain: [], by_project: [], totals: { focus_ms: 0, visits: 0, domains: 0 } };
+    return { captured: false, updated: activity?.updated || null, lastSignalAt, firstEventAt, current: null, by_domain: [], by_project: [], totals: { focus_ms: 0, visits: 0, domains: 0 } };
   }
+  const fresh = now === null || (sig.last !== null && now - sig.last <= LIVE_MS);
 
   const portMap = new Map();
   const projTokens = new Map();
@@ -93,16 +124,18 @@ export function buildBrowser(activity, projects = []) {
 
   // "current" = the live session if the bridge sent one, else the most recent event.
   const src = activity.live || [...activity.events].sort((a, b) => (b.ts || 0) - (a.ts || 0))[0];
-  const current = src ? {
+  const current = src && fresh ? {
     domain: src.domain, host: src.host || src.domain, title: src.title || '', url: src.url || '',
     focus_ms: Number(src.focus_ms) || 0,
     project_id: assignProject(src, ctx),
     live: !!activity.live,
-  } : null;
+  } : null;   // stale (clock given): no "now"
 
   return {
     captured: true,
     updated: activity.updated || null,
+    lastSignalAt,
+    firstEventAt,
     current,
     by_domain,
     by_project,

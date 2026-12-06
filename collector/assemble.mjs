@@ -281,7 +281,7 @@ const inventory = {
 // extension (via the Electron ingest endpoint). Absent => an uncaptured block.
 let browserActivity = null;
 try { browserActivity = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'data', 'browser-activity.json'), 'utf8')); } catch { /* bridge not set up */ }
-const browser = buildBrowser(browserActivity, projects);
+const browser = buildBrowser(browserActivity, projects, { now: Date.now() });   // the clock is passed in: a tab older than 10 minutes is not "now" (CONTRACT 2026-12-06)
 
 // ---- side-quest feed (flattened + globally sorted for the Ideas & Risks surface) ----
 const sideQuestFeed = projects
