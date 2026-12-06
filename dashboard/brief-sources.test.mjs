@@ -180,3 +180,15 @@ test('batch 12: data/machine-live.json comes back as machineLive, newest first, 
   put(dir, 'machine-live.json', { v: 1, samples: 'nope' });
   assert.deepEqual((await gather(opts(dir, null))).machineLive, []);
 });
+
+test('batch 12: data/.last-run.json comes back as lastRun as read; absent, damaged or not an object means none', async () => {
+  const dir = tmp();
+  assert.equal((await gather(opts(dir, null))).lastRun, null);
+  const rec = { v: 1, by: 'nightly', startedAt: iso(NOW.getTime() - 3600e3), updatedAt: iso(NOW.getTime() - 3600e3), endedAt: null, state: 'running', end: false, steps: [] };
+  put(dir, '.last-run.json', rec);
+  assert.deepEqual((await gather(opts(dir, null))).lastRun, rec);
+  put(dir, '.last-run.json', '{oops');
+  assert.equal((await gather(opts(dir, null))).lastRun, null);
+  put(dir, '.last-run.json', [1, 2]);
+  assert.equal((await gather(opts(dir, null))).lastRun, null);
+});

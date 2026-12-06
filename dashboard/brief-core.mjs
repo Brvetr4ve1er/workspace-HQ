@@ -20,12 +20,13 @@ import { SENSE_FNS, sessionDirtyProjectIds, sessionNamedProjectId } from './brie
 import { KEYS } from './brief-act-core.mjs';
 import { SESSION_WAITING_FN } from './brief-session-waiting.mjs';
 import { BRIEF_SECURITY_FNS } from './brief-security.mjs';
+import { LAST_RUN_FN } from './brief-last-run.mjs';
 import { shape, isToastable } from './brief-quiet.mjs';
 
 export { groupKeysOf } from './brief-quiet.mjs';   // brief.js stamps the stable group:<rule> keys it names
 export { KEYS };   // the one place a key is built: the rules below and brief-act.js (which rebuilds keys, never parses them) share it
 
-export const RULES = ['scan-failed', 'secrets', 'plain-export-found', 'vault-conflict', 'prod-deploy-error', 'money-late', 'pc-blood', 'quest-red', 'accounts-breached', 'scan-stale', 'unpushed', 'ci-red', 'session-left-dirty', 'session-waiting', 'money-stale', 'pc-ember', 'dirty', 'money-backup', 'review-waiting', 'reboot-pending', 'money-empty', 'passwords-reused', 'footprint-stale', 'email-2fa-first', 'claude-sync'];
+export const RULES = ['scan-failed', 'secrets', 'plain-export-found', 'vault-conflict', 'prod-deploy-error', 'money-late', 'pc-blood', 'quest-red', 'accounts-breached', 'scan-stale', 'unpushed', 'ci-red', 'session-left-dirty', 'session-waiting', 'money-stale', 'pc-ember', 'dirty', 'money-backup', 'review-waiting', 'reboot-pending', 'money-empty', 'passwords-reused', 'footprint-stale', 'email-2fa-first', 'claude-sync', 'scan-unfinished'];
 export const SEV_RANK = { high: 0, med: 1, low: 2 };
 const CAP = 3, OVERFLOW_MAX = 12;   // items 4 to 12 ride along as brief.overflow
 const H = 3600e3, D = 24 * H;
@@ -175,7 +176,7 @@ function organRule(organs, status, severity, pcAge, why) {
     why, source: 'pc-health', age: pcAge, action: { kind: 'go', tab: 'system', sub: 'machine' }, others: hit.length - 1, subject: String(o.id) };
 }
 
-Object.assign(RULE_FNS, SENSE_FNS, SESSION_WAITING_FN, BRIEF_SECURITY_FNS);   // the six senses (brief-senses.mjs) run through the same loop, in RULES order
+Object.assign(RULE_FNS, SENSE_FNS, SESSION_WAITING_FN, BRIEF_SECURITY_FNS, LAST_RUN_FN);   // the six senses (brief-senses.mjs) run through the same loop, in RULES order
 
 // batch 8: which thing a row is about (a project id, a bill id, a quest id), so the ledger can tell "the same thing, a new value" from "a different thing".
 // IN MEMORY ONLY: brief.js strips it before data/brief.json is written. A rule with no named thing says ''. Never parsed out of the key.
@@ -197,7 +198,7 @@ export function computeBrief(inputs, opts) {
     organs: effectiveOrgans(arr(isObj(i.pc) && i.pc.organs), i.machineLive, now), scanMs, scanDay: scanMs === null ? '' : new Date(scanMs).toISOString().slice(0, 10),
     scanAge: scanMs === null ? 'scan age unknown' : 'scan ' + ago(new Date(scanMs).toISOString(), now),
     pcAge: isObj(i.pc) ? 'pc-health ' + ago(i.pc.scanned_at, now) : 'pc-health age unknown',
-    github: i.github, vercel: i.vercel, pcDetail: i.pcDetail, sessions: i.sessions, sessionTurns: i.sessionTurns, hubProjects: i.hubProjects, docsRoot: i.docsRoot, sessionBoard: i.sessionBoard, security: i.security,
+    github: i.github, vercel: i.vercel, pcDetail: i.pcDetail, sessions: i.sessions, sessionTurns: i.sessionTurns, hubProjects: i.hubProjects, docsRoot: i.docsRoot, sessionBoard: i.sessionBoard, security: i.security, lastRun: i.lastRun,
   };
   try {
     ctx.sessionDirtyIds = sessionDirtyProjectIds(ctx);
