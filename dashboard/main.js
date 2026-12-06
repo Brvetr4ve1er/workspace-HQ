@@ -49,6 +49,7 @@ const DAILY_DIR = path.join(VAULT, '10_Daily');
 // the data watcher must tell the app's own latest.json writes (refresh runner,
 // runScan, do-commit rescan) from the scheduled scan's (data-refresh.js)
 const selfWrite = dataRefreshMod.selfWriteMarker(path.join(DATA, 'latest.json'));
+let windowShownAt = 0;   // ms of the main window's last page load (or of data it was handed): the watcher reloads for a sidecar written after it
 // Allow-list of regenerable dirs the reclaim action may delete (npm install / rebuild restores them).
 const RECLAIMABLE_DIRS = new Set(['node_modules', '.next', '.nuxt', 'dist', 'build', 'out', '.output', 'target', '.venv', 'venv', '__pycache__', '.cache', '.parcel-cache', 'coverage', '.turbo']);
 const START_HIDDEN = process.argv.includes('--hidden') || process.argv.includes('--start-minimized');
@@ -156,6 +157,7 @@ function createWindow(show = true) {
   if (uiSwitch.isLegacy(uiv)) { console.log(`[ui] renderer ${uiv} was removed 2026-10-28 — loading v5`); appLog.event('ui-legacy-removed', { asked: uiv }); }
   else win.setBackgroundColor('#0d0d0f');   // v5's page colour, so the pre-paint frame doesn't flash
   win.loadFile(uiSwitch.rendererPage(SCAN_DIR, uiv));
+  win.webContents.on('did-finish-load', () => { windowShownAt = Date.now(); });
   require('./main-window-guard').pin(win, uiSwitch.rendererPage(SCAN_DIR, uiv));   // the window never leaves its page (the gate then accepts only that page)
   // Close-to-tray: keep the app (and tray) alive when the user closes the window,
   // unless they explicitly quit. The dead app.isQuitting flag now drives this.
@@ -1186,6 +1188,8 @@ if (!app.requestSingleInstanceLock()) {
       latestWatch = dataRefreshMod.createLatestWatcher({
         isScanRunning: () => liveState.snapshot().scan.state === 'running',
         marker: selfWrite,
+        extraFiles: ['github.json', 'pc-health.json', 'weekly-recap.json'],   // batch 12: the pipeline writes these around latest.json; the window shows them without a restart
+        changedSinceShown: (f) => { try { return fs.statSync(path.join(DATA, f)).mtimeMs > windowShownAt; } catch { return false; } },
         onExternal: () => { rebuildData(); if (win && !win.isDestroyed()) win.reload(); updateTray(); },
       });
       watcher = fs.watch(DATA, (_evt, file) => latestWatch.onEvent(file));
@@ -1211,7 +1215,7 @@ if (!app.requestSingleInstanceLock()) {
     const claudeChatEngine = require('./claude-chat').init({ ipcMain, send: castSend, app, hub: claudeHub, getProjects: studioProjects, appLog });   // Claude Hub H3 in-app chat (spec 2026-10-13 §8)
     require('./vault-open').init({ ipcMain, app, shell, dataDir: DATA, docsRoot: DOCS_ROOT, log: (s) => console.log(s) });   // Life › Notes: Open in Obsidian / Search for a scanned, Obsidian-registered vault (hq:vault-open)
     require('./pc-health-open').init({ ipcMain, shell, dataDir: DATA });   // System › Machine: Open in Explorer for a folder in the current disk breakdown (hq:pc-open-folder)
-    require('./github-view').init({ ipcMain, shell, dataDir: DATA, collectorDir: COLLECTOR, runNode: runNodeAsync, rebuild: rebuildData });
+    require('./github-view').init({ ipcMain, shell, dataDir: DATA, collectorDir: COLLECTOR, runNode: runNodeAsync, rebuild: () => { rebuildData(); windowShownAt = Date.now(); } });   // the GitHub screen shows its own refresh's answer: no reload for it
     require('./accounts-view').init({ ipcMain, shell, dataDir: DATA, collectorDir: COLLECTOR, runNode: runNodeAsync, rebuild: rebuildData });   // Projects › Accounts: Vercel + Supabase through the owner's CLI logins (hq:accounts-refresh, hq:accounts-open)   // Projects › GitHub: refresh through the owner's gh login + open a listed github.com link (hq:github-refresh, hq:github-open)   // System › Machine: Open in Explorer for a folder in the current disk breakdown (hq:pc-open-folder)
     const moneyApi = require('./money').init({ ipcMain, dataDir: DATA, getWin: () => win });   // money space: data/money/state.json (IPC-CONTRACT hq:money:*)
     const cosmosCtl = require('./cosmos').init({ ipcMain, dataDir: DATA, getWin: () => win, castSend });   // Cosmos space: data/cosmos/ (IPC-CONTRACT hq:cosmos:*)
