@@ -167,3 +167,16 @@ test('no hub, a garbage hub, or no arguments: an empty result, never a throw', a
   const r = await gather({ dataDir: path.join(dir, 'missing'), hub: fakeHub([]), now: () => NOW, scan: SCAN, timeoutMs: 60 });
   assert.equal(r.github, null);
 });
+
+test('batch 12: data/machine-live.json comes back as machineLive, newest first, at most four; absent or damaged means none', async () => {
+  const dir = tmp();
+  const s = (i) => ({ at: iso(NOW.getTime() - i * 60e3), availMB: 1000 + i, commitPct: 50, totalMB: 15000, uptimeHrs: 10, rebootPending: false, gpuTempC: null });
+  assert.deepEqual((await gather(opts(dir, null))).machineLive, []);
+  put(dir, 'machine-live.json', { v: 1, samples: [s(30), s(20), s(10), s(5), s(1)].concat([{ at: 'x' }, null, { at: iso(NOW.getTime()), availMB: 'lots' }]) });
+  const r = await gather(opts(dir, null));
+  assert.deepEqual(r.machineLive.map((x) => x.availMB), [1001, 1005, 1010, 1020]);
+  put(dir, 'machine-live.json', '{oops');
+  assert.deepEqual((await gather(opts(dir, null))).machineLive, []);
+  put(dir, 'machine-live.json', { v: 1, samples: 'nope' });
+  assert.deepEqual((await gather(opts(dir, null))).machineLive, []);
+});

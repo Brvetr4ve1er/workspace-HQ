@@ -143,6 +143,30 @@ const RULE_FNS = {
   },
 };
 
+// batch 12 dish 4: one critical memory sample is a moment, not a fact (the scan itself loads the PC). The memory organ may say 'blood' only when two
+// samples agree: the scan's and a live reading, or two live readings. Otherwise it is 'ember'. The restart organ is the reboot-pending rule's, so
+// pc-ember skips it. Pure: the live samples (newest first) come in as input; none = no agreement possible.
+const LIVE_FRESH_MS = 6 * 3600e3;
+const memCritical = (x) => isObj(x) && ((typeof x.availMB === 'number' && x.availMB < 1024) || (typeof x.commitPct === 'number' && x.commitPct > 90));
+function effectiveOrgans(organs, live, now) {
+  const fresh = arr(live).filter((x) => isObj(x) && msOf(x.at) !== null && now - msOf(x.at) <= LIVE_FRESH_MS).sort((a, b) => msOf(b.at) - msOf(a.at));
+  const twoLive = fresh.length >= 2 && memCritical(fresh[0]) && memCritical(fresh[1]);
+  const out = [];
+  let sawRam = false;
+  for (const o of organs) {
+    if (!isObj(o)) continue;
+    if (o.id === 'restart') continue;
+    if (o.id === 'ram') {
+      sawRam = true;
+      if (o.status === 'blood' && !(fresh.length && memCritical(fresh[0])) && !twoLive) { out.push({ ...o, status: 'ember' }); continue; }
+      if (o.status !== 'blood' && twoLive) { out.push({ ...o, status: 'blood', diagnosis: fresh[0].availMB < 1024 ? (Math.round((fresh[0].availMB / 1024) * 10) / 10) + ' GB of memory available · two live readings agree' : 'Memory commit charge is over 90% · two live readings agree' }); continue; }
+    }
+    out.push(o);
+  }
+  if (!sawRam && twoLive) out.push({ id: 'ram', label: 'Memory', status: 'blood', diagnosis: 'Memory is nearly all in use · two live readings agree' });
+  return out;
+}
+
 function organRule(organs, status, severity, pcAge, why) {
   const hit = organs.filter((o) => isObj(o) && o.status === status);
   if (!hit.length) return null;
@@ -170,7 +194,7 @@ export function computeBrief(inputs, opts) {
   const ctx = {
     now, liveScan: i.liveScan, money: i.money, moneyMeta: i.moneyMeta, hub: i.hub,
     projects: arr(scan && scan.projects).filter(isObj), quests: arr(scan && scan.quests),
-    organs: arr(isObj(i.pc) && i.pc.organs), scanMs, scanDay: scanMs === null ? '' : new Date(scanMs).toISOString().slice(0, 10),
+    organs: effectiveOrgans(arr(isObj(i.pc) && i.pc.organs), i.machineLive, now), scanMs, scanDay: scanMs === null ? '' : new Date(scanMs).toISOString().slice(0, 10),
     scanAge: scanMs === null ? 'scan age unknown' : 'scan ' + ago(new Date(scanMs).toISOString(), now),
     pcAge: isObj(i.pc) ? 'pc-health ' + ago(i.pc.scanned_at, now) : 'pc-health age unknown',
     github: i.github, vercel: i.vercel, pcDetail: i.pcDetail, sessions: i.sessions, sessionTurns: i.sessionTurns, hubProjects: i.hubProjects, docsRoot: i.docsRoot, sessionBoard: i.sessionBoard, security: i.security,

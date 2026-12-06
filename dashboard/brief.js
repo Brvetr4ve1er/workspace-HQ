@@ -102,7 +102,7 @@ function create({ dataDir, money, hub, liveState, getSessionBoard, decorate, led
     let quiet = null;
     try { quiet = require('./brief-quiet-sources').gather({ dataDir }); } catch { quiet = null; }
     return { scan: scanR.value, liveScan, pc: pcR.value, money: moneyView, moneyMeta, hub: hubH, sessionBoard, quiet,
-      github: s.github, vercel: s.vercel, pcDetail: s.pcDetail, security: s.security, sessions: s.sessions, hubProjects: s.hubProjects, sessionTurns: s.sessionTurns, docsRoot: s.docsRoot,
+      github: s.github, vercel: s.vercel, pcDetail: s.pcDetail, machineLive: s.machineLive, security: s.security, sessions: s.sessions, hubProjects: s.hubProjects, sessionTurns: s.sessionTurns, docsRoot: s.docsRoot,
       errors: errors.concat(Array.isArray(s.errors) ? s.errors : []) };
   }
 

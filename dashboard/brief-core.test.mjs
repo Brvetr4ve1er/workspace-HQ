@@ -401,3 +401,43 @@ test('batch 12 dish 2: the unpushed row counts commits on every local branch, an
   assert.equal(unp({ ahead: 0, unpushed: false, unpushed_commits: 9 }), undefined, 'no remote: the no-remote flag says it, not this row');
   assert.match(unp({ ahead: 3, unpushed: false }).text, /3 commits not pushed/, 'an older scan still reads ahead');
 });
+
+// ---- batch 12 dish 4: memory says blood only when two samples agree; the restart organ is the reboot-pending rule's ----
+const ramOrgan = (status) => ({ id: 'ram', label: 'Memory', status, diagnosis: '0.7 GB available of 15 GB' });
+const liveAt = (msAgo, o = {}) => ({ at: iso(msAgo), availMB: 600, commitPct: 70, ...o });
+const withLive = (organs, machineLive) => ({ ...base({ pc: { scanned_at: iso(H), organs } }), machineLive });
+
+test('memory blood needs two samples: the scan alone is only an ember', () => {
+  const alone = run(withLive([ramOrgan('blood')], []));
+  assert.deepEqual(rules(alone), ['pc-ember']);
+  assert.equal(alone.items[0].severity, 'med');
+  const missing = run(base({ pc: { scanned_at: iso(H), organs: [ramOrgan('blood')] } }));   // no machineLive input at all (an older caller)
+  assert.deepEqual(rules(missing), ['pc-ember']);
+});
+
+test('memory blood fires when a live reading agrees with the scan, or two live readings agree', () => {
+  const agree = run(withLive([ramOrgan('blood')], [liveAt(10 * 60e3)]));
+  assert.deepEqual(rules(agree), ['pc-blood']);
+  assert.equal(agree.items[0].severity, 'high');
+  // the live reading is fine now: the moment passed, so no blood
+  assert.deepEqual(rules(run(withLive([ramOrgan('blood')], [liveAt(10 * 60e3, { availMB: 5000 })]))), ['pc-ember']);
+  // two live readings agree even when the scan's own sample was calm
+  const two = run(withLive([ramOrgan('grace')], [liveAt(5 * 60e3), liveAt(20 * 60e3, { availMB: 800 })]));
+  assert.deepEqual(rules(two), ['pc-blood']);
+  assert.match(two.items[0].text, /two live readings agree/);
+  // one live critical reading with a calm scan is nothing
+  assert.deepEqual(rules(run(withLive([ramOrgan('grace')], [liveAt(5 * 60e3)]))), []);
+  // commit charge over 90 counts as critical too
+  assert.deepEqual(rules(run(withLive([ramOrgan('blood')], [liveAt(5 * 60e3, { availMB: 4000, commitPct: 93 })]))), ['pc-blood']);
+});
+
+test('a live reading older than six hours is not a second sample', () => {
+  assert.deepEqual(rules(run(withLive([ramOrgan('blood')], [liveAt(7 * H)]))), ['pc-ember']);
+  assert.deepEqual(rules(run(withLive([ramOrgan('grace')], [liveAt(5 * 60e3), liveAt(7 * H)]))), []);
+});
+
+test('other organs keep their own status, and the restart organ never doubles the reboot-pending row', () => {
+  const b = run(withLive([{ id: 'disk', label: 'Storage', status: 'blood', diagnosis: 'C: is 98% full' }, { id: 'restart', label: 'Restart', status: 'ember', diagnosis: 'A restart is pending' }], []));
+  assert.deepEqual(rules(b), ['pc-blood']);
+  assert.equal(b.items[0].key, 'pc-blood:disk');
+});

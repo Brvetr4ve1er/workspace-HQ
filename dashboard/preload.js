@@ -244,6 +244,11 @@ contextBridge.exposeInMainWorld('hq', {
     read: () => ipcRenderer.invoke('hq:machine-history:read'),
   },
 
+  // System › Machine live reading (IPC-CONTRACT hq:machine-live:read; main window only; one cheap probe, no folder sizing)
+  machineLive: {
+    read: (force) => ipcRenderer.invoke('hq:machine-live:read', { force: force === true }),
+  },
+
   // Security space (IPC-CONTRACT hq:security:*; main window only). The passphrase travels only as the refresh argument and never reaches a log or a file.
   security: {
     read: () => ipcRenderer.invoke('hq:security:read'),
