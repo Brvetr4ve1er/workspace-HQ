@@ -15,6 +15,7 @@ import { describeFolder, looseFiles, detectVaultPaths, mergeVaults, findOwnRepos
 import os from 'node:os';
 import { walkSource as walkTree } from './lib/source-walk.mjs';
 import { CODE_RULE_NAMES } from './lib/secrets.mjs';
+import { gitFacts as gitFactsOf, nestedRepoOf } from './lib/git-facts.mjs';
 
 const COLLECTOR_VERSION = '1.0.0';
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -53,49 +54,13 @@ function git(absPath, gitArgs) {
   }
 }
 
-function gitFacts(absPath) {
-  const hasGit = fs.existsSync(path.join(absPath, '.git'));
-  if (!hasGit) {
-    return { has_git: false, has_remote: false, remote: null, branch: null, commits: 0, dirty: 0, ahead: 0, behind: 0, unpushed: false, last_commit_date: null };
-  }
-  const remote = git(absPath, ['config', '--get', 'remote.origin.url']);
-  const branch = git(absPath, ['rev-parse', '--abbrev-ref', 'HEAD']);
-  const commitsRaw = git(absPath, ['rev-list', '--count', 'HEAD']);
-  const commits = commitsRaw ? parseInt(commitsRaw, 10) : 0;
-  const porcelain = git(absPath, ['status', '--porcelain']);
-  const dirty = porcelain ? porcelain.split('\n').filter(Boolean).length : 0;
-  const lastDate = git(absPath, ['log', '-1', '--format=%cI']);
-  const lastSubject = git(absPath, ['log', '-1', '--format=%s']);
-  // ahead/behind from status -sb header
-  let ahead = 0, behind = 0, unpushed = false;
-  const sb = git(absPath, ['status', '-sb']);
-  if (sb) {
-    const head = sb.split('\n')[0] || '';
-    const am = head.match(/ahead (\d+)/);
-    const bm = head.match(/behind (\d+)/);
-    if (am) ahead = parseInt(am[1], 10);
-    if (bm) behind = parseInt(bm[1], 10);
-    unpushed = ahead > 0;
-  }
-  return {
-    has_git: true,
-    has_remote: !!remote,
-    remote: remote ? remote.replace(/\.git$/, '').replace(/^https?:\/\//, '') : null,
-    branch,
-    commits,
-    dirty,
-    ahead,
-    behind,
-    unpushed,
-    last_commit_date: lastDate || null,
-    last_commit_subject: lastSubject || null,
-  };
-}
-
 function shouldPrune(name) {
   if (PRUNE.has(name)) return true;
   return PRUNE_PAT.some((re) => re.test(name));
 }
+
+// Git facts (lib/git-facts.mjs): every local branch, the real default branch, fetch age.
+const gitFacts = (absPath, configCanonical) => gitFactsOf(absPath, { run: git, configCanonical });
 
 // Single pruned pass (lib/source-walk.mjs): file count, LOC, TODO/FIXME, secret candidates, newest mtime.
 function walkSource(absPath) {
@@ -251,25 +216,31 @@ function reclaimable(absPath) {
 // ---- main ----
 function collectProduct(p) {
   const resolved = p.abs ? [p.abs] : resolveGlob(p.path);   // auto-discovered projects carry their absolute path
-  const abs = resolved[0] || path.join(ROOT, p.path);
-  const exists = fs.existsSync(abs);
+  const configured = resolved[0] || path.join(ROOT, p.path);
+  const exists = fs.existsSync(configured);
   if (!exists) return { id: p.id, name: p.name, path: p.path, missing: true };
-  const g = gitFacts(abs);
+  // an empty repo holding exactly one nested repo is measured as the nested one (git facts and file counts from one tree)
+  const nested = nestedRepoOf(configured, { run: git, skip: shouldPrune });
+  const abs = nested || configured;
+  const { canonical_branch: canonical, ...g } = gitFacts(abs, p.canonical_branch);
+  if (nested) g.measured_in_nested_repo = true;
   const code = walkSource(abs);
   const sig = projectSignals(abs);
   const disk = reclaimable(abs);
   const newest = Math.max(code.newest_mtime, g.last_commit_date ? Date.parse(g.last_commit_date) : 0);
   const dsm = daysSince(newest || code.newest_mtime);
   const dscommit = daysSince(g.last_commit_date ? Date.parse(g.last_commit_date) : 0);
+  // activity reads the last COMMIT when the repo has one; file edits count only for a repo with no commits
+  const stateDays = g.commits > 0 && dscommit !== null ? dscommit : dsm;
   return {
     id: p.id,
     name: p.name,
     // relative to the root as before; a project outside it (Desktop) keeps its absolute path
-    path: (() => { const r = path.relative(ROOT, abs); return r.startsWith('..') || path.isAbsolute(r) ? abs.replace(/\\/g, '/') : r.replace(/\\/g, '/'); })(),
+    path: (() => { const r = path.relative(ROOT, configured); return r.startsWith('..') || path.isAbsolute(r) ? configured.replace(/\\/g, '/') : r.replace(/\\/g, '/'); })(),
     ...(p.discovered ? { discovered: p.discovered } : {}),
     stack: p.stack || [],
     dev_cmd: p.dev_cmd || null,
-    canonical_branch: p.canonical_branch || 'main',
+    canonical_branch: canonical || p.canonical_branch || null,
     git: g,
     code: { files: code.files, loc: code.loc, todo_fixme: code.todo_fixme, recent_files: code.recent_files },
     signals: {
@@ -291,7 +262,7 @@ function collectProduct(p) {
       days_since_commit: dscommit,
       last_modified: newest ? new Date(newest).toISOString().slice(0, 10) : null,
       days_since_modified: dsm,
-      state: activityState(dsm),
+      state: activityState(stateDays),
     },
   };
 }

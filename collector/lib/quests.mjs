@@ -22,12 +22,54 @@ export function questCtx(q, prodById, emptyCount) {
   return {
     has_git: g.has_git, has_remote: g.has_remote, commits: g.commits,
     dirty: g.dirty, ahead: g.ahead, behind: g.behind, unpushed: g.unpushed,
+    unpushed_commits: Number.isFinite(g.unpushed_commits) ? g.unpushed_commits : (g.unpushed ? (g.ahead || 1) : 0),
     build: p.metrics.code_health.build,
   };
 }
 
 // Carry previous quests (auto-closing satisfied ones), then derive fresh git/build
 // quests from current facts, deduped against carried quests by "concern".
+const COMMIT_DIRTY_ID = /^q-(.+?)-commit-dirty(?:-r\d+)?$/;
+const PUSH_ID = /^q-(.+?)-push(?:-r\d+)?$/;
+const isOpen = (q) => q.status === 'open' || q.status === 'in_progress';
+const pushCount = (g) => (Number.isFinite(g.unpushed_commits) ? g.unpushed_commits : (g.ahead || 1));
+const pushTitle = (name, n) => `Push ${name} (${n} commit${n === 1 ? '' : 's'} not pushed)`;
+
+// One open commit-dirty quest per project, and its count read from the live metric (a title
+// that baked in the count at creation read "24 files", "48 files", "52 files" side by side).
+// Older open duplicates are closed as dismissed with `merged_into`; the one kept is the oldest,
+// so its age is the age of the problem. The push quest's title is refreshed the same way.
+// Mutates `quests` (copies made by the carry step).
+function keepOneLivePerConcern(quests, prodById) {
+  const lines = new Map();
+  for (const q of quests) {
+    if (!q.project_id || !isOpen(q)) continue;
+    const m = COMMIT_DIRTY_ID.exec(q.id);
+    if (m && m[1] === q.project_id) { const l = lines.get(q.project_id) || []; l.push(q); lines.set(q.project_id, l); }
+  }
+  for (const [pid, list] of lines) {
+    list.sort((a, b) => String(a.created || '').localeCompare(String(b.created || '')) || a.id.localeCompare(b.id));
+    const [keep, ...extra] = list;
+    for (const q of extra) { q.status = 'dismissed'; q.merged_into = keep.id; q.completed = null; }
+    const p = prodById.get(pid);
+    const dirty = p && p.metrics && p.metrics.git_safety ? p.metrics.git_safety.dirty : null;
+    if (Number.isFinite(dirty) && dirty > 0) {
+      keep.title = `Commit ${p.name} working tree (${dirty} files)`;
+      keep.evidence = { ...(keep.evidence || {}), dirty };
+    }
+  }
+  for (const q of quests) {
+    if (!q.project_id || !isOpen(q)) continue;
+    const m = PUSH_ID.exec(q.id);
+    const g = m && m[1] === q.project_id && prodById.get(q.project_id)?.metrics?.git_safety;
+    if (g && g.unpushed) {
+      const n = pushCount(g);
+      q.title = pushTitle(prodById.get(q.project_id).name, n);
+      q.evidence = { ...(q.evidence || {}), ahead: g.ahead, unpushed_commits: n };
+    }
+  }
+}
+
 export function deriveQuests({ prevQuests, projects, prodById, emptyCount, today, questXpByTier }) {
   const quests = [];
   let questsCompletedThisScan = 0;
@@ -42,6 +84,7 @@ export function deriveQuests({ prevQuests, projects, prodById, emptyCount, today
     if (nq.status !== 'done') nq.age_days = q.carried_from ? Math.round((Date.parse(today) - Date.parse(q.carried_from)) / 86400000) : 0;
     quests.push(nq);
   }
+  keepOneLivePerConcern(quests, prodById);
   const haveQuest = new Set(quests.map((q) => q.id));
 
   // 2) derive git/build quests from current facts (dedup against carried quests by "concern")
@@ -65,8 +108,8 @@ export function deriveQuests({ prevQuests, projects, prodById, emptyCount, today
     if (concern && hasConcern(q.project_id, concern)) return; // a carried quest already covers this
     const prior = sameLine(q.id);
     if (prior.length) {
-      if (prior.some((p) => p.status === 'dismissed')) return;
-      if (prior.some((p) => p.status !== 'done')) return;
+      if (prior.some((p) => p.status === 'dismissed' && !p.merged_into)) return;   // a merge is housekeeping, not "stop asking"
+      if (prior.some((p) => p.status !== 'done' && !p.merged_into)) return;
       q = { ...q, id: q.id + '-r' + (prior.length + 1), reopened_from: q.id };
       if (haveQuest.has(q.id)) return;
     }
@@ -86,7 +129,7 @@ export function deriveQuests({ prevQuests, projects, prodById, emptyCount, today
     else if (g.dirty > 20)
       addQuest({ ...base, id: `q-${p.id}-commit-dirty`, title: `Commit ${p.name} working tree (${g.dirty} files)`, tier: 'red', xp: questXpByTier.red, insight: `${g.dirty} uncommitted files at risk.`, evidence: { dirty: g.dirty }, auto_complete_when: 'dirty<=2' }, 'git');
     else if (g.unpushed)
-      addQuest({ ...base, id: `q-${p.id}-push`, title: `Push ${p.name} (${g.ahead} ahead)`, tier: 'orange', xp: questXpByTier.orange, insight: `${g.ahead} commits unpushed.`, evidence: { ahead: g.ahead }, auto_complete_when: 'unpushed==false && ahead==0' }, 'git');
+      addQuest({ ...base, id: `q-${p.id}-push`, title: pushTitle(p.name, pushCount(g)), tier: 'orange', xp: questXpByTier.orange, insight: `${pushCount(g)} commits not on any remote branch.`, evidence: { ahead: g.ahead, unpushed_commits: pushCount(g) }, auto_complete_when: 'unpushed==false && ahead==0' }, 'git');
     if (p.metrics.code_health.build === 'red')
       addQuest({ ...base, id: `q-${p.id}-build`, title: `Fix ${p.name} build`, tier: 'red', xp: questXpByTier.red, insight: p.metrics.code_health.build_note || 'Build is red.', evidence: {}, auto_complete_when: "build!='red'" }, 'build');
   }

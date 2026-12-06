@@ -40,3 +40,24 @@ test('batch 12: the filtered secret count and the new flags pass through to risk
   assert.equal(old.metrics.risk_security.secret_files_capped, false);
   assert.equal(old.metrics.risk_security.secrets_in_tests, 0);
 });
+
+test('batch 12 dish 2: the git truth passes through to git_safety and activity', () => {
+  const mk = (git, extra = {}) => buildProject({ ...rp, git: { ...rp.git, ...git }, ...extra }, { prevProj: new Map(), enrichProj: {}, config: GCFG });
+  const p = mk({ unpushed: true, unpushed_commits: 6, commits_ahead_of_canonical: 430, fetched_at: '2026-11-20T10:00:00.000Z', measured_in_nested_repo: true });
+  const gs = p.metrics.git_safety;
+  assert.equal(gs.unpushed_commits, 6);
+  assert.equal(gs.commits_ahead_of_canonical, 430);
+  assert.equal(gs.fetched_at, '2026-11-20T10:00:00.000Z');
+  assert.equal(gs.measured_in_nested_repo, true);
+  assert.equal(p.activity.days_since_modified, rp.activity.days_since_modified ?? null);
+  // an older raw file without the fields stays valid and shows none of them
+  const old = mk({ unpushed_commits: undefined, commits_ahead_of_canonical: undefined, fetched_at: undefined, measured_in_nested_repo: undefined });
+  for (const k of ['unpushed_commits', 'commits_ahead_of_canonical', 'fetched_at', 'measured_in_nested_repo']) assert.ok(!(k in old.metrics.git_safety), k + ' absent');
+});
+
+test('batch 12 dish 2: a master-only repo on master is not flagged; a different default branch is', () => {
+  const on = (branch, canonical) => buildProject({ ...rp, canonical_branch: canonical, git: { ...rp.git, has_git: true, branch } }, { prevProj: new Map(), enrichProj: {}, config: GCFG }).metrics.git_safety.flags;
+  assert.ok(!on('master', 'master').includes('non-canonical-branch'));
+  assert.ok(on('feature-x', 'master').includes('non-canonical-branch'));
+  assert.ok(!on('feature-x', null).includes('non-canonical-branch'), 'unknown default: no flag');
+});

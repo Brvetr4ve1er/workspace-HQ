@@ -467,6 +467,7 @@
             "state": { "enum": ["active", "stale", "dormant"] },
             "last_commit": { "type": ["string", "null"], "format": "date" },
             "days_since_commit": { "type": ["integer", "null"] },
+            "days_since_modified": { "type": ["integer", "null"], "description": "Days since the newest file edit or commit (batch 12; the state itself reads the last commit when one exists)." },
             "commit_cadence_7d": { "type": ["integer", "null"], "description": "Commits in last 7 days." }
           }
         },
@@ -513,6 +514,10 @@
                 "ahead": { "type": "integer" },
                 "behind": { "type": "integer" },
                 "unpushed": { "type": "boolean" },
+                "unpushed_commits": { "type": "integer", "minimum": 0, "description": "Commits on any local branch that no remote branch holds (batch 12)." },
+                "commits_ahead_of_canonical": { "type": ["integer", "null"], "minimum": 0, "description": "Commits on HEAD the default branch does not hold; null = unknown (batch 12)." },
+                "fetched_at": { "type": ["string", "null"], "description": "ISO time of the repo's FETCH_HEAD; null = never fetched. ahead/behind are only as fresh as this (batch 12)." },
+                "measured_in_nested_repo": { "type": "boolean", "description": "The configured folder was an empty repo holding one nested repo; everything was measured there (batch 12)." },
                 "risk": { "enum": ["low", "medium", "high"] },
                 "flags": { "type": "array", "items": { "type": "string" }, "description": "e.g. no-commits, no-remote, many-dirty, detached-head." },
                 "last_commit_subject": { "type": ["string", "null"] }
@@ -611,6 +616,7 @@
         "project_id": { "type": ["string", "null"], "description": "null = workspace-level quest." },
         "tier": { "enum": ["red", "orange", "yellow"], "description": "Priority -> also determines XP reward." },
         "status": { "enum": ["open", "in_progress", "done", "dismissed"] },
+        "merged_into": { "type": "string", "description": "Set with status dismissed when an older duplicate was folded into this quest id (batch 12)." },
         "xp": { "type": "integer", "minimum": 0 },
         "insight": { "type": "string", "description": "The 'why' attached to the quest (user requested insights on quests)." },
         "evidence": { "type": "object", "description": "Deterministic facts; the engine flips status->done automatically when evidence resolves (e.g. dirty==0)." },
