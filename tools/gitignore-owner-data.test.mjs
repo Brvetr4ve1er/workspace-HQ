@@ -21,6 +21,7 @@ const OWNER_DATA = [
   'data/.bridge-pairing.json', 'data/.bridge-pairing.json.1234.tmp',
   'data/assistant-audit.jsonl', 'data/assistant-audit.jsonl.1', 'data/assistant-audit.jsonl.1234.tmp',
   'data/.refresh.lock', 'data/.refresh.lock.1', 'data/.refresh.lock.1234.tmp',
+  'data/.last-run.json', 'data/.last-run.json.1234.tmp',
   'data/delivery.json', 'data/delivery.json.corrupt', 'data/delivery.json.corrupt-2', 'data/delivery.json.1234.tmp',
   'data/delivery/checks/x.json', 'data/delivery/checks/x.json.1234.tmp', 'data/delivery/shots/x-1.png',
   'data/cosmos/library.json', 'data/cosmos/curation.json', 'data/cosmos/curation.json.prev', 'data/cosmos/cleanup.json',

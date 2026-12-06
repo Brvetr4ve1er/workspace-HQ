@@ -101,6 +101,7 @@ data/brief-state.json*
 # and a session's raw pass share, and client delivery checklists (+ .corrupt quarantines). Patterns, for temp files too.
 data/assistant-audit.jsonl*
 data/.refresh.lock*
+data/.last-run.json*
 data/delivery.json*
 # client delivery check (batch 2, 2026-11-10): the last report per project and phone-size screenshots of a local dev server - owner data, never committed
 data/delivery/
