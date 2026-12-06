@@ -87,7 +87,7 @@ test('without a clock nothing is nulled, and lastSignalAt / firstEventAt are sti
 });
 
 test('current is null when the newest sign of life is more than 10 minutes old', () => {
-  const activity = { updated: new Date(T0 - min(11)).toISOString(), live: { domain: 'localhost', host: 'localhost:5500', port: '5500', ts: T0 - min(11), focus_ms: 10 },
+  const activity = { updated: new Date(T0 - min(11)).toISOString(), live: { domain: 'localhost', host: 'localhost:5500', port: '5500', ts: T0 - min(11), focus_ms: 0 },
     events: [{ domain: 'a.example', host: 'a.example', ts: T0 - min(12), focus_ms: 1 }] };
   const b = buildBrowser(activity, projects, { now: T0 });
   assert.equal(b.current, null);
