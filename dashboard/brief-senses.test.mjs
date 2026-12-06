@@ -110,6 +110,17 @@ test('reboot-pending: true fires once per scanned day; false and absent are sile
   assert.equal(run('reboot-pending', { pcDetail: { scannedAt: iso(NOW - 80 * H), rebootPending: true } }), null);   // stale
 });
 
+test('reboot-pending: a newer live reading that says no restart is pending, or an uptime shorter than the time since the scan, clears the row', () => {
+  const pcDetail = { scannedAt: iso(NOW - 3 * H), rebootPending: true };
+  const live = (o) => [{ at: iso(NOW - 10 * 60e3), availMB: 4000, ...o }];
+  assert.ok(run('reboot-pending', { pcDetail, machineLive: live({ rebootPending: true, uptimeHrs: 50 }) }), 'still pending: the row stays');
+  assert.equal(run('reboot-pending', { pcDetail, machineLive: live({ rebootPending: false }) }), null, 'the live probe says restarted');
+  assert.equal(run('reboot-pending', { pcDetail, machineLive: live({ rebootPending: null, uptimeHrs: 1 }) }), null, 'up for 1 h but scanned 3 h ago: restarted since');
+  assert.ok(run('reboot-pending', { pcDetail, machineLive: live({ rebootPending: null, uptimeHrs: 20 }) }), 'longer uptime than the scan age: no proof of a restart');
+  assert.ok(run('reboot-pending', { pcDetail, machineLive: [{ at: iso(NOW - 8 * H), availMB: 1, rebootPending: false }] }), 'a reading over 6 h old is ignored');
+  assert.ok(run('reboot-pending', { pcDetail }), 'no live input at all: the scan decides');
+});
+
 // ---- money-empty -----------------------------------------------------------------------------------------------------
 test('money-empty: only when the view loaded and has no accounts; one dismiss holds for good', () => {
   const it = run('money-empty', { money: { hasAccounts: false, accounts: [] } });

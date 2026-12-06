@@ -149,9 +149,11 @@ const RULE_FNS = {
 // pc-ember skips it. Pure: the live samples (newest first) come in as input; none = no agreement possible.
 const LIVE_FRESH_MS = 6 * 3600e3;
 const memCritical = (x) => isObj(x) && ((typeof x.availMB === 'number' && x.availMB < 1024) || (typeof x.commitPct === 'number' && x.commitPct > 90));
-function effectiveOrgans(organs, live, now) {
+const AGREE_WINDOW_MS = 30 * 60e3;   // a live reading backs the scan's own sample only when it was taken close to the scan
+function effectiveOrgans(organs, live, now, scanAtMs) {
   const fresh = arr(live).filter((x) => isObj(x) && msOf(x.at) !== null && now - msOf(x.at) <= LIVE_FRESH_MS).sort((a, b) => msOf(b.at) - msOf(a.at));
   const twoLive = fresh.length >= 2 && memCritical(fresh[0]) && memCritical(fresh[1]);
+  const backsScan = fresh.length > 0 && memCritical(fresh[0]) && scanAtMs !== null && Math.abs(msOf(fresh[0].at) - scanAtMs) <= AGREE_WINDOW_MS;
   const out = [];
   let sawRam = false;
   for (const o of organs) {
@@ -159,7 +161,7 @@ function effectiveOrgans(organs, live, now) {
     if (o.id === 'restart') continue;
     if (o.id === 'ram') {
       sawRam = true;
-      if (o.status === 'blood' && !(fresh.length && memCritical(fresh[0])) && !twoLive) { out.push({ ...o, status: 'ember' }); continue; }
+      if (o.status === 'blood' && !backsScan && !twoLive) { out.push({ ...o, status: 'ember' }); continue; }
       if (o.status !== 'blood' && twoLive) { out.push({ ...o, status: 'blood', diagnosis: fresh[0].availMB < 1024 ? (Math.round((fresh[0].availMB / 1024) * 10) / 10) + ' GB of memory available · two live readings agree' : 'Memory commit charge is over 90% · two live readings agree' }); continue; }
     }
     out.push(o);
@@ -195,10 +197,10 @@ export function computeBrief(inputs, opts) {
   const ctx = {
     now, liveScan: i.liveScan, money: i.money, moneyMeta: i.moneyMeta, hub: i.hub,
     projects: arr(scan && scan.projects).filter(isObj), quests: arr(scan && scan.quests),
-    organs: effectiveOrgans(arr(isObj(i.pc) && i.pc.organs), i.machineLive, now), scanMs, scanDay: scanMs === null ? '' : new Date(scanMs).toISOString().slice(0, 10),
+    organs: effectiveOrgans(arr(isObj(i.pc) && i.pc.organs), i.machineLive, now, isObj(i.pc) ? (msOf(i.pc.scanned_at_utc) ?? msOf(i.pc.scanned_at)) : null), scanMs, scanDay: scanMs === null ? '' : new Date(scanMs).toISOString().slice(0, 10),
     scanAge: scanMs === null ? 'scan age unknown' : 'scan ' + ago(new Date(scanMs).toISOString(), now),
     pcAge: isObj(i.pc) ? 'pc-health ' + ago(i.pc.scanned_at, now) : 'pc-health age unknown',
-    github: i.github, vercel: i.vercel, pcDetail: i.pcDetail, sessions: i.sessions, sessionTurns: i.sessionTurns, hubProjects: i.hubProjects, docsRoot: i.docsRoot, sessionBoard: i.sessionBoard, security: i.security, lastRun: i.lastRun,
+    github: i.github, vercel: i.vercel, pcDetail: i.pcDetail, machineLive: i.machineLive, sessions: i.sessions, sessionTurns: i.sessionTurns, hubProjects: i.hubProjects, docsRoot: i.docsRoot, sessionBoard: i.sessionBoard, security: i.security, lastRun: i.lastRun,
   };
   try {
     ctx.sessionDirtyIds = sessionDirtyProjectIds(ctx);

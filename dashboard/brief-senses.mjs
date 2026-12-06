@@ -178,9 +178,16 @@ export const SENSE_FNS = {
       action: go('projects', 'github'), others: prs.length - 1 };
   },
 
-  'reboot-pending': ({ pcDetail, now }) => {
+  'reboot-pending': ({ pcDetail, machineLive, now }) => {
     if (!isObj(pcDetail) || pcDetail.rebootPending !== true) return null;
     const st = sidecarState({ at: pcDetail.scannedAt }, now); if (!st.ok) return null;
+    // the live probe is newer than the scan: if its last reading (under 6 h old) says no restart is pending, or the PC has been up for
+    // less time than has passed since the scan, the owner already restarted, so the scan's flag is stale
+    const live = arr(machineLive).filter((x) => isObj(x) && msOf(x.at) !== null && now - msOf(x.at) <= 6 * 3600e3).sort((a, b) => msOf(b.at) - msOf(a.at))[0];
+    if (live) {
+      if (live.rebootPending === false) return null;
+      if (typeof live.uptimeHrs === 'number' && live.uptimeHrs < (msOf(live.at) - st.atMs) / 3600e3) return null;
+    }
     return { key: 'reboot-pending:' + new Date(st.atMs).toISOString().slice(0, 10), severity: 'low',
       text: 'This PC is waiting for a restart', why: 'Updates are installed but not applied until it restarts.', source: 'pc-health',
       age: 'pc-health ' + ago(st.atMs, now), action: go('system', 'machine'), others: 0 };

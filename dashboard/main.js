@@ -329,19 +329,20 @@ function runScan() {
   // v5 clean pass: one pipeline at a time, and the scan state (hq:live-state /
   // hq:scan-status) is settled exactly once per child, BEFORE the reload, so a
   // reloaded window sees 'done'/'failed' instead of a scan that never ends.
+  // -Force: a press of Scan (or a follow-up the owner asked for) is deliberate, so the pipeline's 3-minute gap after a finished run must not turn it into a silent no-op that still reloads the window.
   if (!refreshLock.take('app')) return false;   // a raw pass started from a Claude session is still running (assistant rulebook)
   if (!liveState.scanBegin()) { refreshLock.release('app'); return false; }
   let settled = false;
   const end = (code, err) => { if (settled) return; settled = true; refreshLock.release('app'); try { liveState.scanEnd(code, err); } catch (e) { console.error('scanEnd failed:', e); } };
   if (win) win.setTitle('WorkspaceHQ — scanning…');
   let ps;
-  try { ps = spawn('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', PIPELINE], { windowsHide: true }); }
+  try { ps = spawn('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', PIPELINE, '-Force'], { windowsHide: true }); }
   catch (err) { end(-1, err); if (win && !win.isDestroyed()) win.setTitle('WorkspaceHQ'); return false; }
   ps.on('error', (err) => { end(-1, err); if (win && !win.isDestroyed()) win.setTitle('WorkspaceHQ'); try { dialog.showErrorBox('Scan failed to start', String(err.message || err)); } catch {} });
   ps.on('close', (code) => {
     end(code);
     if (win) win.setTitle('WorkspaceHQ');
-    if (code === 0) { selfWrite.note(); rebuildData(); if (win) win.reload(); updateTray(); }   // note first: the data watcher must not echo this scan's own latest.json
+    if (code === 0) { selfWrite.note(); rebuildData(); windowShownAt = Date.now(); if (win) win.reload(); updateTray(); }   // note first: the data watcher must not echo this scan's own latest.json
     else if (win) dialog.showErrorBox('Scan failed', `Pipeline exited ${code}. See workspace hq/logs.`);
   });
   return true;
@@ -637,7 +638,7 @@ ipcMain.handle('hq:do-commit', (_e, projPath, message) => {
     const end = (code, err) => { if (settled) return; settled = true; refreshLock.release('app'); try { liveState.scanEnd(code, err); } catch (e) { console.error('scanEnd failed:', e); } };
     runNodeAsync(path.join(COLLECTOR, 'collector.mjs'))
       .then(() => runNodeAsync(path.join(COLLECTOR, 'assemble.mjs'), ['--date', s.scan.id]))
-      .then(() => { end(0); selfWrite.note(); rebuildData(); if (win && !win.isDestroyed()) win.reload(); })   // note first: the watcher must not echo this rescan's latest.json
+      .then(() => { end(0); selfWrite.note(); rebuildData(); windowShownAt = Date.now(); if (win && !win.isDestroyed()) win.reload(); })   // note first: the watcher must not echo this rescan's latest.json
       .catch((err) => { end(Number.isInteger(err && err.exitCode) ? err.exitCode : -1, err); console.error('[do-commit] rescan failed:', err && err.message); });
   }
   return { ok: true };
