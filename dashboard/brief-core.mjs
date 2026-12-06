@@ -96,8 +96,10 @@ const RULE_FNS = {
   },
 
   unpushed: ({ projects, scanAge }) => {
-    const w = worst(projects, (p) => { const g = gitOf(p); return num(g.ahead) || (g.unpushed ? 1 : 0); }); if (!w) return null;
-    const n = num(gitOf(w.top).ahead);
+    // batch 12: the count covers every local branch (unpushed_commits); a scan from before it falls back to the current branch's ahead
+    const count = (g) => (Number.isFinite(g.unpushed_commits) ? (g.unpushed ? g.unpushed_commits : 0) : (num(g.ahead) || (g.unpushed ? 1 : 0)));
+    const w = worst(projects, (p) => count(gitOf(p))); if (!w) return null;
+    const n = count(gitOf(w.top));
     return { key: 'unpushed:' + w.top.id + ':' + n, severity: 'med', text: name(w.top.name, w.top.id) + ' has ' + (n ? plural(n, 'commit') : 'work') + ' not pushed' + andMore(w.others, 'project'),
       why: 'Until it is pushed it lives on this disk only.', source: 'scan', age: scanAge, action: goProject(w.top), others: w.others, subject: String(w.top.id) };
   },

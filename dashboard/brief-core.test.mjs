@@ -391,3 +391,13 @@ test('batch 12: the secrets row counts files from the filtered count only, says 
   assert.equal(textOf({ secrets_found: 0, secrets_in_tests: 40 }), undefined, 'test-only hits raise no row');
   assert.ok(STANDING_EXEMPT.includes('secrets'), 'still standing-exempt');
 });
+
+test('batch 12 dish 2: the unpushed row counts commits on every local branch, and only when a remote holds none of them', () => {
+  const unp = (git) => run(base({ scan: { projects: [proj('a', git)] } })).items.find((i) => i.rule === 'unpushed');
+  const other = unp({ ahead: 0, unpushed: true, unpushed_commits: 6 });
+  assert.ok(other, 'six commits on another branch raise it although the current branch is in step');
+  assert.match(other.text, /6 commits not pushed/);
+  assert.equal(other.key, 'unpushed:a:6');
+  assert.equal(unp({ ahead: 0, unpushed: false, unpushed_commits: 9 }), undefined, 'no remote: the no-remote flag says it, not this row');
+  assert.match(unp({ ahead: 3, unpushed: false }).text, /3 commits not pushed/, 'an older scan still reads ahead');
+});

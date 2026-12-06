@@ -611,3 +611,22 @@ test('accounts view: vercel deploy rows, states, supabase status; junk and missi
   assert.deepEqual([none.vercel.state, none.supabase.state, none.vercel.projects.length], ['none', 'none', 0]);
   assert.equal(acView({ vercel: { state: 'no-cli', error: 'x' } }).vercel.error, 'x');
 });
+
+test('batch 12 dish 2: the measured git truth is carried; an old scan shows none of it and invents no default branch', () => {
+  const raw = proj('a', { branch: 'dev' });
+  raw.canonical_branch = 'trunk';
+  raw.metrics.git_safety = { ...raw.metrics.git_safety, unpushed: true, unpushed_commits: 6, commits_ahead_of_canonical: 430, fetched_at: '2026-11-20T10:00:00.000Z' };
+  raw.activity = { ...raw.activity, days_since_modified: 2 };
+  const p = toProject(raw);
+  assert.equal(p.canonical, 'trunk');
+  assert.equal(p.unpushedAll, 6); assert.equal(p.aheadOfCanonical, 430);
+  assert.equal(p.fetchedAt, '2026-11-20T10:00:00.000Z'); assert.equal(p.editedDays, 2);
+  const old = proj('b', { branch: 'dev' });
+  delete old.canonical_branch;
+  const o = toProject(old);
+  assert.equal(o.unpushedAll, null); assert.equal(o.aheadOfCanonical, null); assert.equal(o.fetchedAt, null); assert.equal(o.editedDays, null);
+  assert.equal(o.canonical, 'dev', 'no measured default: the checked-out branch, so nothing is flagged as off its default');
+  // no remote: nothing counts as "unpushed" (the no-remote flag says it)
+  const nr = proj('c', {}); nr.metrics.git_safety = { ...nr.metrics.git_safety, unpushed: false, unpushed_commits: 9 };
+  assert.equal(toProject(nr).unpushedAll, 0);
+});

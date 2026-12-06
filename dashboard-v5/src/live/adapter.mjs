@@ -78,8 +78,12 @@ export function toProject(p) {
     discovered: ['owner', 'no-remote', 'adopted'].includes(p.discovered) ? p.discovered : null,
     stack: arr(p.stack).map(String),
     dirty: hasGit ? num(g.dirty) : null, ahead: num(g.ahead), behind: num(g.behind),
+    unpushedAll: Number.isFinite(g.unpushed_commits) ? (g.unpushed ? g.unpushed_commits : 0) : null,   // batch 12: commits on any local branch no remote holds (null = old scan)
+    aheadOfCanonical: Number.isFinite(g.commits_ahead_of_canonical) ? g.commits_ahead_of_canonical : null,
+    fetchedAt: typeof g.fetched_at === 'string' ? g.fetched_at : null,
+    editedDays: typeof act.days_since_modified === 'number' ? act.days_since_modified : null,
     secrets: num(rs.secrets_found), secretWhere: secretFlag ? String(secretFlag.location || secretFlag.detail || '') : '',
-    hasGit, commits: num(g.commits), branch: hasGit ? String(g.branch || '—') : '—', canonical: String(p.canonical_branch || 'main'),
+    hasGit, commits: num(g.commits), branch: hasGit ? String(g.branch || '—') : '—', canonical: String(p.canonical_branch || g.branch || 'main'),
     remote: g.has_remote ? String(g.remote || 'origin') : 'none',
     lastCommit: g.last_commit_subject ? String(g.last_commit_subject) : null,
     tests: t.present ? (num(t.count) ? num(t.count) + ' test file' + (num(t.count) === 1 ? '' : 's') + ' (not run)' : 'present (not run)') : 'none',
