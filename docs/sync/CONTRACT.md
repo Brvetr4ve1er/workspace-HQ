@@ -753,3 +753,7 @@ Row written before the code lands. The old probe took one free-memory sample whi
 - **History rows** (`pc-health-history.json`, 96 kept) gain `memAvailMB`, `memCommitPct`, `tempOldGB`, `batteryFullWh`. Older rows read as absent.
 - **Brief** (`dashboard/brief-core.mjs`): the memory row says `blood` only when two samples agree (the scan and a live reading, or two live readings); one critical sample alone is `ember`.
 - Old sidecars without any of the new fields stay valid; the renderer reads missing fields as absent.
+
+## 2026-12-06 · fe · new gitignored file data/machine-live.json (additive, owner-approved, batch 12 dish 4)
+
+Row written before the code lands. `dashboard/machine-live.js` is the ONLY writer. Shape: `{ v: 1, samples: [{ at (ISO), availMB, commitPct, totalMB, uptimeHrs, rebootPending, gpuTempC }] }`, at most 4, oldest first, written atomically after each live probe. It exists so the Brief's memory row can ask "do two readings agree" without a second channel: `dashboard/brief-sources.js` reads it and hands `machineLive` (newest first) to `brief-core.mjs`. Nothing else reads it. Absent or damaged means no live reading: the memory row then cannot say `blood` (it says `ember`). Quiet-lane sensor list unchanged.
