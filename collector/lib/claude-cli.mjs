@@ -7,10 +7,11 @@
 //   explainClaudeFailure(r, { timeoutMs? }) -> { reason: 'no-cli'|'timeout'|'exit'|'empty', text }
 //     r is a spawnSync result (or null when no tool was found); text is one plain sentence saying what actually failed.
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 
-const FALLBACK_APPDATA = 'C:/Users/ROG STRIX/AppData/Roaming';
+const FALLBACK_APPDATA = path.join(os.homedir(), 'AppData', 'Roaming');
 
 export function candidates(env = process.env) {
   const npm = env.HQ_CLAUDE_NPM_DIR || path.join(env.APPDATA || FALLBACK_APPDATA, 'npm');
