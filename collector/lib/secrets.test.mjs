@@ -96,3 +96,14 @@ test('a placeholder match first does not hide a real key after it', () => {
   assert.equal(scanContent(`${doc}\n${aws()}`), 'aws_access_key');
   assert.equal(scanContent(doc), null);
 });
+
+test('kebab-case sk- slugs and path-like names are not secrets', () => {
+  assert.equal(scanContent('.sk-fading-circle-animation-long {}'), null);
+  assert.equal(scanContent('class="sk-cube-grid-with-long-name"'), null);
+  assert.equal(scanContent('const passwordResetPath = "/api/v1/auth/password-reset/confirm"'), null);
+  assert.equal(scanContent(`password_reset_url_template_x = "${mixed(24)}"`), null);
+  assert.equal(scanContent(`tokenizer_name = "${mixed(24)}"`), null);
+  assert.equal(scanContent(`secretsDir = "${mixed(24)}"`), null);
+  assert.equal(scanContent(`api_key_prod = "${mixed(24)}"`), 'generic_secret_assignment');
+  assert.equal(scanContent('k = "sk-ant-' + mixed(30) + '"'), 'openai_key');
+});

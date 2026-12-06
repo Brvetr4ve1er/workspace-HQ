@@ -10,7 +10,7 @@ const fakeRun = (answers) => (abs, args) => {
 const norm = (p) => p.replace(/\\/g, '/').replace(/^[A-Za-z]:/, '');
 const fakeFs = ({ dirs = {}, mtimes = {} } = {}) => ({
   existsSync: (p) => { const n = norm(p); return dirs[n] !== undefined || n in mtimes || Object.keys(dirs).some((d) => d.startsWith(n + '/')); },
-  readdirSync: (p) => (dirs[norm(p)] || []).map((n) => ({ name: n, isDirectory: () => true })),
+  readdirSync: (p) => (dirs[norm(p)] || []).map((n) => ({ name: n, isDirectory: () => { const c = norm(p) + '/' + n; return c in dirs || !(c in mtimes); } })),
   statSync: (p) => { const m = mtimes[norm(p)]; if (!m) throw new Error('ENOENT'); return { mtime: new Date(m) }; },
 });
 
@@ -108,4 +108,15 @@ test('fetched_at also follows packed-refs and the remote tracking refs, so a clo
     mtimes: { '/r/.git/FETCH_HEAD': '2026-10-01T10:00:00.000Z', '/r/.git/refs/remotes/origin': '2026-12-02T09:00:00.000Z', '/r/.git/refs/remotes/origin/main': '2026-12-03T09:30:00.000Z' },
   });
   assert.equal(fetchedAt('/r', run, f), '2026-12-03T09:30:00.000Z');
+});
+
+test('fetched_at ignores a packed-refs rewrite (gc) and folder times when a fetch or tracking ref exists', () => {
+  const run = (abs, args) => (args.join(' ') === 'rev-parse --git-common-dir' ? '.git' : null);
+  const f = fakeFs({
+    dirs: { '/r/.git/refs/remotes': ['origin'], '/r/.git/refs/remotes/origin': ['main'] },
+    mtimes: { '/r/.git/FETCH_HEAD': '2026-10-01T10:00:00.000Z', '/r/.git/packed-refs': '2026-12-05T10:00:00.000Z', '/r/.git/refs/remotes/origin': '2026-12-05T11:00:00.000Z', '/r/.git/refs/remotes/origin/main': '2026-10-02T10:00:00.000Z' },
+  });
+  assert.equal(fetchedAt('/r', run, f), '2026-10-02T10:00:00.000Z');
+  const onlyFetchHead = fakeFs({ mtimes: { '/r/.git/FETCH_HEAD': '2026-10-01T10:00:00.000Z', '/r/.git/packed-refs': '2026-12-05T10:00:00.000Z' } });
+  assert.equal(fetchedAt('/r', run, onlyFetchHead), '2026-10-01T10:00:00.000Z');
 });

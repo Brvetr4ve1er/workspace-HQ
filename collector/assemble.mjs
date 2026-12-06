@@ -19,7 +19,7 @@ import { settle as settleSpellcraft } from './lib/spellcraft.mjs';
 import { gitRisk } from './lib/git-risk.mjs';
 import { buildProject, deterministicCompletion, buildSideQuests } from './lib/projects.mjs';
 import { deriveQuests } from './lib/quests.mjs';
-import { levelFor, rollup as gamificationRollup } from './lib/gamification.mjs';
+import { levelFor, streakDayPays, rollup as gamificationRollup } from './lib/gamification.mjs';
 import { appendTrend } from './lib/trends.mjs';
 import { buildBrowser } from './lib/browser.mjs';
 import { findProjectNote } from './lib/discovery.mjs';
@@ -131,7 +131,7 @@ const { spellcraft, spellXp, events: spellcraftEvents, spellOfDay } =
 // account XP: previous account xp + quest completions this scan + streak day + spellcraft
 const prevXp = prev?.account?.xp ?? round(projects.reduce((a, p) => a + p.xp, 0));
 let xpGain = quests.filter((q) => q.completed === TODAY).reduce((a, q) => a + (q.xp || 0), 0);
-xpGain += GCFG.xp_awards.streak_day;
+if (streakDayPays(prev, TODAY)) xpGain += GCFG.xp_awards.streak_day;
 xpGain += spellXp;
 const accountXp = prevXp + (prev ? xpGain : 0);
 const lv = levelFor(accountXp, GCFG.level_curve.tiers);

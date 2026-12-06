@@ -29,28 +29,31 @@ export function commitsAheadOfCanonical(abs, canonical, run) {
   return null;
 }
 
-// When the remote refs were last brought up to date: the newest of FETCH_HEAD, packed-refs and the
-// refs/remotes files. A clone writes no FETCH_HEAD and a push updates the tracking refs without
-// touching it, so FETCH_HEAD alone would call those repos "never fetched". Never runs a fetch.
+// When the remote refs were last brought up to date: the newest of FETCH_HEAD and the FILES under
+// refs/remotes (a push updates a tracking ref without touching FETCH_HEAD). packed-refs counts only
+// for a clone that has neither, because `git gc` and `git pack-refs` rewrite it with no network
+// contact, and folder times are never read (pruning a branch moves them). Never runs a fetch.
 export function fetchedAt(abs, run, fsApi = nodeFs) {
   const common = run(abs, ['rev-parse', '--git-common-dir']);
   if (!common) return null;
   const base = path.resolve(abs, common);
-  let newest = null;
-  const seen = (p) => { try { const t = fsApi.statSync(p).mtime.getTime(); if (Number.isFinite(t) && (newest === null || t > newest)) newest = t; return true; } catch { return false; } };
+  const mtime = (p) => { try { const t = fsApi.statSync(p).mtime.getTime(); return Number.isFinite(t) ? t : null; } catch { return null; } };
+  const times = [];
   const walk = (dir, depth) => {
     let entries;
     try { entries = fsApi.readdirSync(dir, { withFileTypes: true }); } catch { return; }
     for (const e of entries) {
       const child = path.join(dir, e.name);
-      seen(child);
-      if (depth > 0 && e.isDirectory()) walk(child, depth - 1);
+      if (e.isDirectory()) { if (depth > 0) walk(child, depth - 1); continue; }
+      const t = mtime(child);
+      if (t !== null) times.push(t);
     }
   };
-  seen(path.join(base, 'FETCH_HEAD'));
-  seen(path.join(base, 'packed-refs'));
+  const fh = mtime(path.join(base, 'FETCH_HEAD'));
+  if (fh !== null) times.push(fh);
   walk(path.join(base, 'refs', 'remotes'), 4);
-  return newest === null ? null : new Date(newest).toISOString();
+  if (!times.length) { const pr = mtime(path.join(base, 'packed-refs')); if (pr !== null) times.push(pr); }
+  return times.length ? new Date(Math.max(...times)).toISOString() : null;
 }
 
 // A configured folder that is an EMPTY repo (no commits) holding exactly one nested git

@@ -43,3 +43,9 @@ export function rollup({ projects, quests, riskCounts, prev, today }) {
   // buildOk is also consumed by the green_machine achievement in the orchestrator.
   return { avgCompletion, buildOk, buildScore, testCovScore, riskScore, gitSafetyScore, healthIndex, scanDays, longest };
 }
+
+// The streak-day XP is paid once per calendar day: a second scan on the same day (the app's Scan is forced
+// past the pipeline's 3-minute gap) must not pay it again. No previous scan: nothing is paid.
+export function streakDayPays(prev, today) {
+  return !!prev && prev.account?.streak?.last_scan !== today;
+}
