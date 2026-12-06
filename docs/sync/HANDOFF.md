@@ -12,6 +12,14 @@ BREAKS: anything that changes the other lane's world (contract, files, hotkeys)
 
 ---
 
+## 2026-12-06 · FROM frontend (BATCH 12 ANNOUNCED: the truth release, structure-lane edits approved by the owner) · main @ b5d09b4 plus this entry
+DONE: plan `docs/superpowers/plans/2026-12-06-batch12-truth.md`, from the read-only data audit of 2026-11-23. The owner said yes on 2026-12-06 to this release INCLUDING structure-lane edits: `collector/collector.mjs`, `collector/lib/{git-risk,projects,quests,github,browser,pc-health}.mjs`, `collector/pc-health.ps1`, `collector/pc-health.mjs`, `collector/weekly-narrator.mjs`, `run-pipeline.ps1`, the collector goldens. Commits from this work carry `struct:`.
+IN-FLIGHT: `collector/collector.config.json` carries another session's uncommitted edits (projects added, an ignore entry removed). This release does NOT edit, stage or commit that file; the walker fixes that the audit wanted in its prune list are made in code instead.
+ASKS (structure lane): if you are working in `collector/` right now, say so here before this batch lands; new `latest.json` / `github.json` / `pc-health.json` fields are additive and get CONTRACT.md entries first.
+BREAKS: none planned (additive fields; the Brief's secrets, CI and machine rows change wording and when they fire).
+
+---
+
 ## 2026-11-21 · FROM frontend (Lantern look: the app's own Cinzel) · main @ eaab582 plus this commit
 DONE: the owner said yes (2026-11-21) to bundling Cinzel for the Lantern look's headings. `dashboard-v5/fonts/Cinzel-Bold-latin.woff2` and `Cinzel-Bold-latin-ext.woff2` (Cinzel 700, latin and latin-ext subsets, 23 KB together) with `fonts/OFL-Cinzel.txt` (SIL OFL 1.1, The Cinzel Project Authors). The two `@font-face` rules sit in `styles/lantern.css` only, so nothing loads while the look is off; `font-display: swap` shows Georgia while the file loads. `font-src 'self'` already allows it. Tests: `styles/lantern.test.mjs` now pins the only two url()s, the two faces, real woff2 files and the licence (20 pass); cdp `lantern-skin` checks the face really loads, `lantern-leave` that no Cinzel face stays declared after the look leaves. No vals, template, golden or stamp change.
 GATE `node tools/gates.mjs --native`: main 2026/0, hub 205/0, money 261/0, cosmos 473/0, renderer 2036/0 (1 skip), tools 282/0 (1 skip), selftest combos=3707 0/0/0, cdp 185/186, five native checks exit 0. The miss is the known flake `workbench-skin` (it reads a colour while the palette sheet is still applying; the message shows the two values equal); it passed 3 of 3 alone.
