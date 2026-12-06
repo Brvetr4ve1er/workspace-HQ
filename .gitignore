@@ -102,6 +102,7 @@ data/brief-state.json*
 data/assistant-audit.jsonl*
 data/.refresh.lock*
 data/.last-run.json*
+data/machine-live.json*
 data/delivery.json*
 # client delivery check (batch 2, 2026-11-10): the last report per project and phone-size screenshots of a local dev server - owner data, never committed
 data/delivery/

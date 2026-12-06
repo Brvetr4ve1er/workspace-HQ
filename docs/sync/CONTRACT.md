@@ -769,3 +769,11 @@ Row written before the code lands. The nightly run logged each step only after i
 - **`data/weekly-recap.json`**: when the narrator has no model, `narrative_md` still carries the static recap, now ending in one sentence that says what failed (no claude command-line tool found, timed out after N seconds, exited with a code and the start of its error, returned nothing). New optional `fallback_reason` (`'no-cli'|'timeout'|'exit'|'empty'`, absent when the model wrote it). Older files read as before.
 - **Brief** (`dashboard/brief-last-run.mjs`, rule `scan-unfinished`, severity med, key `scan-unfinished:<startedAt>`): fires when `.last-run.json` is `failed`, or is `running` with an `updatedAt` older than 45 minutes. Counts only in its wording (how many steps did not finish).
 - **App** (`dashboard/data-refresh.js`): the data watcher also reacts to `github.json`, `pc-health.json` and `weekly-recap.json` (same debounce) when the file is newer than the window's last load.
+
+## 2026-12-06 · struct · batch 12 reviewer fixes: meaning changes, no new fields (additive, owner-approved)
+
+Row written before the code lands. No field is added or removed; three existing values mean slightly more.
+
+- **`fetched_at`** (`raw-metrics.json` products[].git, `latest.json` projects[].metrics.git_safety) is now the NEWEST time among `FETCH_HEAD`, `packed-refs` and the files under `refs/remotes`. A clone writes no `FETCH_HEAD` and a push updates the tracking refs without touching it, so `FETCH_HEAD` alone made those repos read "never fetched". Still null only when none of them exists; no fetch is ever run.
+- **`pc-health.json` `trends[]`** (`ram` and `temp` rows): only history rows that carry the new measure count (`memAvailMB` for memory, `tempOldGB` for temp). Older rows measured memory as free pages and temp as a total, so averaging them with a new reading printed false comparisons. The memory sparkline skips the same rows. A trend appears only with 3 or more qualifying rows. Other trends are unchanged.
+- **Secret rules** (`secret_count`, `secrets_found`): the same four rules now also hit a quoted key written JSON-style (`"api_key": "..."`), a constant such as `SECRET_KEY = "..."`, and `sk-ant-` / `sk-proj-` keys; a documentation placeholder earlier in a file no longer hides a real key later in it.
