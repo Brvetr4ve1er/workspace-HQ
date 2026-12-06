@@ -47,8 +47,12 @@ const avg = (xs) => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : nul
 function fnv(s) { let h = 0x811c9dc5; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 0x01000193); } return h >>> 0; }
 export const pick = (list, seed) => list[fnv(seed) % list.length];
 
+// Rows written before batch 12 measured memory (free pages, cache counted as used) and temp (everything) differently.
+// A row carries the new measure only when it has memAvailMB (memory) or tempOldGB (temp), so those series skip older rows.
+const NEW_MEASURE = { ram: 'memAvailMB', tempOldGB: 'tempOldGB' };
 export function sparkOf(hist, key, current) {
-  const series = arr(hist).map((h) => h && h[key]).filter((v) => typeof v === 'number');
+  const gate = NEW_MEASURE[key];
+  const series = arr(hist).filter((h) => !gate || (h && num(h[gate]) != null)).map((h) => h && h[key]).filter((v) => typeof v === 'number');
   if (typeof current === 'number') series.push(current);
   return series.slice(-24);
 }
@@ -147,13 +151,13 @@ export function trends(hist, cur, nowMs, nowAt) {
     if (Math.abs(d) >= 1) out.push({ id: 'disk', dir: d < 0 ? 'down' : 'up', bad: d < 0, text: `Disk free is ${Math.abs(d)} GB ${d < 0 ? 'below' : 'above'} ${win} (${r1(a)} → ${cur.diskFreeGB} GB)` });
     else out.push({ id: 'disk', dir: 'flat', bad: false, text: `Disk free is in line with ${win} (${cur.diskFreeGB} GB)` });
   }
-  const rams = week.map((h) => num(h.ram)).filter((v) => v != null);
+  const rams = week.filter((h) => num(h.memAvailMB) != null).map((h) => num(h.ram)).filter((v) => v != null);   // only rows with the new memory measure
   if (rams.length >= 3 && num(cur.ram) != null) {
     const a = Math.round(avg(rams));
     out.push({ id: 'ram', dir: cur.ram > a + 5 ? 'up' : cur.ram < a - 5 ? 'down' : 'flat', bad: cur.ram >= 85 && a >= 80, text: `Memory in use is ${cur.ram}% against ${win} of ${a}% (peak ${Math.max(...rams)}%)` });
   }
-  const temps = week.map((h) => (num(h.tempOldGB) != null ? h.tempOldGB : num(h.temp))).filter((v) => v != null);
-  if (temps.length >= 1 && num(cur.tempOldGB) != null) {
+  const temps = week.map((h) => num(h.tempOldGB)).filter((v) => v != null);   // old-file rows only; the older total is a different quantity
+  if (temps.length >= 3 && num(cur.tempOldGB) != null) {
     const a = avg(temps), d = r1(cur.tempOldGB - a);
     if (d >= 0.5) out.push({ id: 'temp', dir: 'up', bad: true, text: `Old temp files are ${d} GB above ${win}` });
   }

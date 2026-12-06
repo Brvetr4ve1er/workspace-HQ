@@ -79,3 +79,20 @@ test('summarizeHits: tests set apart, real ones capped after the filter, sorted'
   assert.equal(exact.secret_files_capped, false, '25 exactly is not capped');
   assert.deepEqual(summarizeHits([]), { secrets: [], secret_files_capped: false, secrets_in_tests: 0, secrets_in_tests_files: [] });
 });
+
+test('JSON-style and constant-style assignments, and sk-ant / sk-proj keys, are hits', () => {
+  assert.equal(scanContent(`{"api_key": "${mixed(26)}"}`), 'generic_secret_assignment');
+  assert.equal(scanContent(`{"password":"${mixed(26)}"}`), 'generic_secret_assignment');
+  assert.equal(scanContent(`const SECRET_KEY = "${mixed(26)}"`), 'generic_secret_assignment');
+  assert.equal(scanContent(`x = "sk-ant-api03-${mixed(26)}"`), 'openai_key');
+  assert.equal(scanContent(`x = "sk-proj-${mixed(26)}"`), 'openai_key');
+  // still silent for names and templates
+  assert.equal(scanContent(`{"api_key": "process_env_name"}`), null);
+  assert.equal(scanContent(`{"token": "\${TOKEN_FROM_ENV_VARIABLE_X}"}`), null);
+});
+
+test('a placeholder match first does not hide a real key after it', () => {
+  const doc = 'AKIA' + 'IOSFODNN7' + 'EXAMPLE'.padEnd(7, 'E');
+  assert.equal(scanContent(`${doc}\n${aws()}`), 'aws_access_key');
+  assert.equal(scanContent(doc), null);
+});

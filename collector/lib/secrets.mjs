@@ -12,9 +12,10 @@ const ENV_LINE_RE = /process\.env|import\.meta\.env|os\.environ|getpass/;
 const PUBLIC_PREFIX_RE = /^(phc_|pk_live_|pk_test_)/;
 
 const AWS_RE = /\bAKIA[0-9A-Z]{16}\b/;
-const OPENAI_RE = /(?<![A-Za-z0-9])sk-[A-Za-z0-9]{20,}/;
+const OPENAI_RE = /(?<![A-Za-z0-9])sk-(?:ant-|proj-)?[A-Za-z0-9_-]{20,}/;
 const PRIVATE_RE = /-----BEGIN (?:RSA |EC )?PRIVATE KEY-----/;
-const GENERIC_RE = /(?:api[_-]?key|secret|token|passwd|password)\s*[:=]\s*['"]([^'"\r\n]*)['"]/gi;
+// the key word may be followed by more name (api_key_prod) and a closing quote (JSON: "api_key": "...")
+const GENERIC_RE = /(?:api[_-]?key|secret(?:[_-]?key)?|token|passwd|password)[\w-]*['"]?\s*[:=]\s*['"]([^'"\r\n]*)['"]/gi;
 
 const classesOf = (v) => (/[a-z]/.test(v) ? 1 : 0) + (/[A-Z]/.test(v) ? 1 : 0) + (/[0-9]/.test(v) ? 1 : 0) + (/[^A-Za-z0-9]/.test(v) ? 1 : 0);
 
@@ -38,9 +39,12 @@ function lineAt(content, idx) {
 /** The name of the first rule the content trips, or null. extraRes = [{name, re}] from the config. */
 export function scanContent(content, extraRes = []) {
   if (typeof content !== 'string' || !content) return null;
+  // every match is tried: a documentation placeholder first must not hide a real key after it
   const strict = (re, name) => {
-    const m = re.exec(content);
-    return m && !PLACEHOLDER_RE.test(m[0]) ? name : null;
+    const g = new RegExp(re.source, 'g');
+    let m;
+    while ((m = g.exec(content))) if (!PLACEHOLDER_RE.test(m[0])) return name;
+    return null;
   };
   const hit = strict(AWS_RE, 'aws_access_key') || strict(OPENAI_RE, 'openai_key') || (PRIVATE_RE.test(content) ? 'private_key_block' : null);
   if (hit) return hit;

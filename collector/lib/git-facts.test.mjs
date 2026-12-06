@@ -97,3 +97,15 @@ test('pruned and dot folders are not nested-repo candidates', () => {
   const fsApi = fakeFs({ dirs: { '/outer/.git': [], '/outer': ['node_modules', '.claude', 'real'], '/outer/node_modules/.git': [], '/outer/.claude/.git': [], '/outer/real/.git': [] } });
   assert.equal(nestedRepoOf('/outer', { run: fakeRun({ 'rev-list --count HEAD': '0' }), fsApi, skip: (n) => n === 'node_modules' }).replace(/\\/g, '/'), '/outer/real');
 });
+
+test('fetched_at also follows packed-refs and the remote tracking refs, so a clone or a push is not "never fetched"', () => {
+  const run = (abs, args) => (args.join(' ') === 'rev-parse --git-common-dir' ? '.git' : null);
+  // a clone: no FETCH_HEAD, only packed-refs
+  assert.equal(fetchedAt('/r', run, fakeFs({ mtimes: { '/r/.git/packed-refs': '2026-12-01T08:00:00.000Z' } })), '2026-12-01T08:00:00.000Z');
+  // a push after an old fetch: the tracking ref is newer than FETCH_HEAD
+  const f = fakeFs({
+    dirs: { '/r/.git/refs/remotes': ['origin'], '/r/.git/refs/remotes/origin': ['main'] },
+    mtimes: { '/r/.git/FETCH_HEAD': '2026-10-01T10:00:00.000Z', '/r/.git/refs/remotes/origin': '2026-12-02T09:00:00.000Z', '/r/.git/refs/remotes/origin/main': '2026-12-03T09:30:00.000Z' },
+  });
+  assert.equal(fetchedAt('/r', run, f), '2026-12-03T09:30:00.000Z');
+});

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { build, trends, pickHogs, folderLabel, historySample, UNREADABLE, HOG_TTL_MS, median, memoryOf, startupOf, localStamp, normalizeHistory } from './pc-health.mjs';
+import { sparkOf, build, trends, pickHogs, folderLabel, historySample, UNREADABLE, HOG_TTL_MS, median, memoryOf, startupOf, localStamp, normalizeHistory } from './pc-health.mjs';
 
 const NOW = Date.parse('2026-10-26T12:00:00Z');
 const HOME = 'C:\\Users\\tester';
@@ -110,9 +110,9 @@ test('detail lists what cannot be read without admin, honestly', () => {
 test('trends compare today with the previous 7-day average, and say so', () => {
   const hist = [
     { at: '2026-10-19T11:00:00', diskFreeGB: 49.6, ram: 70, temp: 7.5, gpuTempC: 45 }, // 7 days and 1 h back: outside the window
-    { at: '2026-10-22T12:00:00', diskFreeGB: 46, ram: 80, tempOldGB: 5, gpuTempC: 60 },
-    { at: '2026-10-24T12:00:00', diskFreeGB: 44, ram: 90, tempOldGB: 5.4, gpuTempC: 50 },
-    { at: '2026-10-25T12:00:00', diskFreeGB: 42, ram: 70, tempOldGB: 5.2, gpuTempC: 55 },
+    { at: '2026-10-22T12:00:00', diskFreeGB: 46, ram: 80, memAvailMB: 4000, tempOldGB: 5, gpuTempC: 60 },
+    { at: '2026-10-24T12:00:00', diskFreeGB: 44, ram: 90, memAvailMB: 2000, tempOldGB: 5.4, gpuTempC: 50 },
+    { at: '2026-10-25T12:00:00', diskFreeGB: 42, ram: 70, memAvailMB: 6000, tempOldGB: 5.2, gpuTempC: 55 },
   ];
   const t = trends(hist, { diskFreeGB: 40, ram: 85, tempOldGB: 6.5, gpuTempC: 52 }, NOW, '2026-10-26T12:00:00');
   const byId = Object.fromEntries(t.map((x) => [x.id, x]));
@@ -122,6 +122,17 @@ test('trends compare today with the previous 7-day average, and say so', () => {
   assert.match(byId.temp.text, /Old temp files are 1.3 GB above/);
   assert.match(byId.gputemp.text, /GPU ran 50–60 °C across 4 checks this week/);
   assert.deepEqual(trends([], { diskFreeGB: 40, tempOldGB: 1 }, NOW, '2026-10-26T12:00:00'), []);
+});
+
+test('trends and sparklines skip history rows written with the older memory and temp measures', () => {
+  const old = (d) => ({ at: '2026-10-' + d + 'T12:00:00', ram: 90, temp: 20 });   // older rows: free-pages memory, total temp
+  const hist = [old('21'), old('22'), old('23'), old('24'), { at: '2026-10-25T12:00:00', ram: 40, memAvailMB: 9000, tempOldGB: 1 }];
+  const t = trends(hist, { ram: 40, tempOldGB: 6 }, NOW, '2026-10-26T12:00:00');
+  assert.equal(t.find((x) => x.id === 'ram'), undefined, 'one new-measure row is not enough for a memory trend');
+  assert.equal(t.find((x) => x.id === 'temp'), undefined, 'older total-temp rows must not set the temp average');
+  assert.deepEqual(sparkOf(hist, 'ram', 40), [40, 40]);
+  assert.deepEqual(sparkOf(hist, 'tempOldGB', 6), [1, 6]);
+  assert.deepEqual(sparkOf(hist, 'diskFreeGB', 5), [5]);
 });
 
 test('the history sample carries the new trend keys', () => {
