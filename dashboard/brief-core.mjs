@@ -65,8 +65,9 @@ const RULE_FNS = {
 
   secrets: ({ projects, scanAge }) => {
     const w = worst(projects, (p) => num(riskOf(p).secrets_found)); if (!w) return null;
-    const n = num(riskOf(w.top).secrets_found);
-    return { key: 'secrets:' + w.top.id + ':' + n, severity: 'high', text: name(w.top.name, w.top.id) + ' has ' + plural(n, 'secret') + ' in plain sight' + andMore(w.others, 'project'),
+    // the filtered file count only (batch 12): test, mock and fixture hits are reported apart (`secrets_in_tests`) and never reach this row
+    const n = num(riskOf(w.top).secrets_found), capped = riskOf(w.top).secret_files_capped === true;
+    return { key: 'secrets:' + w.top.id + ':' + n, severity: 'high', text: name(w.top.name, w.top.id) + ' has ' + n + (capped ? '+' : '') + (n === 1 && !capped ? ' file' : ' files') + ' with secrets in plain sight' + andMore(w.others, 'project'),
       why: 'Anyone who can read the repo can read them — rotate, then remove.', source: 'scan', age: scanAge, action: goProject(w.top), others: w.others, subject: String(w.top.id) };
   },
 

@@ -112,7 +112,7 @@ test('a new high top item toasts once; recomputing with the same top does not to
   await w.read(); await w.read(); await w.read();
   assert.equal(w.toasts.length, 1, 'one toast, not three');
   assert.match(w.toasts[0][0], /urgent/);
-  assert.match(w.toasts[0][1], /Project S has 2 secrets/);
+  assert.match(w.toasts[0][1], /Project S has 2 files with secrets/);
   const st = JSON.parse(fs.readFileSync(path.join(w.dataDir, 'brief-state.json'), 'utf8'));
   assert.ok(st.toasted['secrets:s:2'], 'remembered, so a restart does not re-toast it');
   w.api.stop();

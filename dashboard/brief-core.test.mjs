@@ -3,7 +3,7 @@
 //   node --test dashboard/brief-core.test.mjs
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { computeBrief, shouldToast, RULES, SEV_RANK } from './brief-core.mjs';
+import { computeBrief, shouldToast, RULES, SEV_RANK, STANDING_EXEMPT } from './brief-core.mjs';
 
 const NOW = new Date('2026-11-05T10:00:00Z');
 const H = 3600e3, D = 24 * H;
@@ -380,4 +380,14 @@ test('batch 8: the subject is never read out of the key and is cut to 120 charac
   const b = run(base({ scan: { projects: [proj(long, { dirty: 12 })] } }));
   assert.equal(b.items[0].subject.length, 120);
   assert.ok(b.items[0].key.includes(long), 'the key itself is unchanged');
+});
+
+test('batch 12: the secrets row counts files from the filtered count only, says "25+" when capped, and never fires on test-only hits', () => {
+  const textOf = (risk) => { const b = run(base({ scan: { projects: [proj('a', {}, risk)] } })); return b.items.find((i) => i.rule === 'secrets'); };
+  assert.equal(textOf({ secrets_found: 3 }).text, 'Project A has 3 files with secrets in plain sight');
+  assert.equal(textOf({ secrets_found: 1 }).text, 'Project A has 1 file with secrets in plain sight');
+  assert.equal(textOf({ secrets_found: 25, secret_files_capped: true }).text, 'Project A has 25+ files with secrets in plain sight');
+  assert.equal(textOf({ secrets_found: 3 }).key, 'secrets:a:3', 'the key is unchanged, so first-seen and dismissals carry over');
+  assert.equal(textOf({ secrets_found: 0, secrets_in_tests: 40 }), undefined, 'test-only hits raise no row');
+  assert.ok(STANDING_EXEMPT.includes('secrets'), 'still standing-exempt');
 });
