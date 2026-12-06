@@ -630,3 +630,17 @@ test('batch 12 dish 2: the measured git truth is carried; an old scan shows none
   const nr = proj('c', {}); nr.metrics.git_safety = { ...nr.metrics.git_safety, unpushed: false, unpushed_commits: 9 };
   assert.equal(toProject(nr).unpushedAll, 0);
 });
+
+test('github view: the CI label names the failed checks, says deploys-only, broken and cancelled in words, and totals carry the new counts', () => {
+  const repo = (name, extra) => ({ full: 'octo-owner/' + name, name, url: 'https://github.com/octo-owner/' + name, ...extra });
+  const v = ghView({ v: 1, state: 'ok', at: '2026-03-02T11:00:00Z', totals: { repos: 5, botPrs: 2, otherPrs: 1, staleDrafts: 3, ciBroken: 1 }, repos: [
+    repo('a', { ci: 'failure', ciSource: 'actions', ciChecks: { failedNames: ['build', 'lint', 'e2e'] } }),
+    repo('b', { ci: null, ciSource: 'deploy-only' }),
+    repo('c', { ci: 'broken', ciSource: 'actions' }),
+    repo('d', { ci: 'cancelled', ciSource: 'actions' }),
+    repo('e', { ci: null, ciSource: 'none' }),
+  ] }, GH_NOW);
+  assert.deepEqual(v.repos.map((r) => [r.ci, r.ciBad]), [['CI failing · build, lint +1', true], ['No CI (deploys only)', false], ['Broken workflow', true], ['CI cancelled', false], ['no CI', false]]);
+  assert.deepEqual([v.totals.botPrs, v.totals.otherPrs, v.totals.staleDrafts, v.totals.ciBroken], [2, 1, 3, 1]);
+  assert.deepEqual([ghView(GH_RAW, GH_NOW).totals.botPrs, ghView(GH_RAW, GH_NOW).repos[0].ci], [0, 'CI failing']);   // an older sidecar reads as before
+});

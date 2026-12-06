@@ -18,7 +18,7 @@ const run = (inputs, dismissed = []) => computeBrief(inputs, { now: NOW, dismiss
 // the senses' sources (brief-sources.js shapes), all fresh unless overridden
 const fresh = () => iso(3 * H);
 const vercelWith = (state) => ({ state: 'ok', at: fresh(), partial: false, projects: [{ name: 'alpha-site', prod: { state, at: iso(H) }, deploys: [] }] });
-const repoOf = (o = {}) => ({ full: 'owner/alpha-site', name: 'alpha-site', ci: 'failure', archived: false, fork: false, pushedAt: iso(2 * D), ...o });
+const repoOf = (o = {}) => ({ full: 'owner/alpha-site', name: 'alpha-site', ci: 'failure', archived: false, fork: false, pushedAt: iso(2 * D), lastCommit: { at: iso(2 * D), title: 'placeholder' }, ...o });
 const githubWith = (o = {}) => ({ state: 'ok', at: fresh(), partial: false, repos: [], waiting: [], ...o });
 const withSenses = (o, extra) => ({ ...base(o), ...extra });
 const rules = (b) => b.items.map((i) => i.rule);

@@ -620,6 +620,7 @@ export function liveTurns(turns, convId, thread) {
 const GH_CI = {
   success: { label: 'CI passing', tone: 'var(--green)' }, failure: { label: 'CI failing', tone: 'var(--red)' },
   error: { label: 'CI error', tone: 'var(--red)' }, pending: { label: 'CI running', tone: 'var(--blue)' },
+  broken: { label: 'Broken workflow', tone: 'var(--red)' }, cancelled: { label: 'CI cancelled', tone: 'var(--faint)' },
 };
 const GH_KIND = { review: 'review requested', assigned: 'assigned to you', 'on-your-repo': 'on your repo', mine: 'yours' };
 const ghStr = (v) => (typeof v === 'string' ? v : '');
@@ -634,10 +635,14 @@ export function github(raw, now = Date.now()) {
       who: ghStr(p.author), when: ghWhen(p.updatedAt, now), draft: !!p.draft, ci: c ? c.label : '', ciTone: c ? c.tone : 'var(--faint)' };
   };
   const repos = arr(g.repos).filter((r) => r && typeof r === 'object' && ghStr(r.url)).map((r) => {
-    const c = GH_CI[r.ci] || null, local = ghStr(r.local);
+    const c = GH_CI[r.ci] || null, local = ghStr(r.local), cs = obj(r.ciChecks);
+    // what the label says beyond the word: the failed checks by name, or that only a deploy bot reported (never a green tick)
+    const failedNames = arr(cs.failedNames).map(ghStr).filter(Boolean);
+    const ciLabel = c ? c.label + (r.ci === 'failure' && failedNames.length ? ' · ' + failedNames.slice(0, 2).join(', ') + (failedNames.length > 2 ? ' +' + (failedNames.length - 2) : '') : '')
+      : r.ciSource === 'deploy-only' ? 'No CI (deploys only)' : 'no CI';
     return { name: ghStr(r.name) || ghStr(r.full), full: ghStr(r.full), url: ghStr(r.url), desc: ghStr(r.desc), lang: ghStr(r.lang),
       private: !!r.private, archived: !!r.archived, fork: !!r.fork, stars: ghNum(r.stars), prs: ghNum(r.openPrs), issues: ghNum(r.openIssues),
-      ci: c ? c.label : 'no CI', ciTone: c ? c.tone : 'var(--faint)', ciBad: r.ci === 'failure' || r.ci === 'error',
+      ci: ciLabel, ciTone: c ? c.tone : 'var(--faint)', ciBad: r.ci === 'failure' || r.ci === 'error' || r.ci === 'broken',
       pushed: ghWhen(r.pushedAt, now), commit: ghStr(obj(r.lastCommit).title), local, cloned: !!local };
   });
   const t = obj(g.totals);
@@ -646,7 +651,7 @@ export function github(raw, now = Date.now()) {
     stale: !!g.stale, staleReason: ghStr(g.staleReason), partial: !!g.partial,
     totals: { repos: ghNum(t.repos) || repos.length, private: ghNum(t.private), archived: ghNum(t.archived), stars: ghNum(t.stars),
       openPrs: ghNum(t.openPrs), openIssues: ghNum(t.openIssues), ciFailing: ghNum(t.ciFailing), cloned: ghNum(t.cloned),
-      waiting: Number.isInteger(t.waiting) ? t.waiting : null },
+      waiting: Number.isInteger(t.waiting) ? t.waiting : null, botPrs: ghNum(t.botPrs), otherPrs: ghNum(t.otherPrs), staleDrafts: ghNum(t.staleDrafts), ciBroken: ghNum(t.ciBroken) },
     repos,
     waiting: arr(g.waiting).filter((p) => p && typeof p === 'object' && ghStr(p.url)).map(pr),
     mine: arr(g.mine).filter((p) => p && typeof p === 'object' && ghStr(p.url)).map(pr),

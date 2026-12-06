@@ -138,7 +138,7 @@ const recent = (ms) => new Date(NOW.getTime() - ms).toISOString();
 
 test('compute reads github.json and accounts.json: a failing repo and a failed prod deploy reach the brief; overflow and count are written', async () => {
   const { b, dataDir } = make({ latest: latest([proj('a', 12)]) });
-  writeJson(dataDir, 'github.json', { state: 'ok', at: recent(3600e3), partial: false, repos: [{ full: 'owner/alpha-site', name: 'alpha-site', ci: 'failure', archived: false, fork: false, pushedAt: recent(86400e3) }], waiting: [] });
+  writeJson(dataDir, 'github.json', { state: 'ok', at: recent(3600e3), partial: false, repos: [{ full: 'owner/alpha-site', name: 'alpha-site', ci: 'failure', archived: false, fork: false, pushedAt: recent(86400e3), lastCommit: { at: recent(86400e3), title: 'placeholder' } }], waiting: [] });
   writeJson(dataDir, 'accounts.json', { vercel: { state: 'ok', at: recent(3600e3), partial: false, projects: [{ name: 'alpha-site', prod: { state: 'error', at: recent(7200e3) }, deploys: [] }] } });
   const { brief: out } = await b.compute();
   assert.deepEqual(out.items.map((i) => i.rule), ['prod-deploy-error', 'ci-red', 'dirty']);
