@@ -60,6 +60,7 @@ import { delightsLogic, delightsInitState } from './logic/delights.mjs';   // ba
 import { shelfLogic } from './logic/shelf.js';   // batch 7: the cartridge shelf (Console layer only)
 import { securityLogic } from './logic/security.js';   // Security space (batch 4)
 import { consoleSkinLogic, cslInitState, cslSavePatch } from './logic/console-skin.js';   // batch 7: Console layer (opt-in, off = nothing loads)
+import { machineLiveLogic } from './logic/machine-live.js';   // batch 12 dish 4: System › Machine live reading (mlv*)
 import { driftLogic } from './logic/drift.js';   // batch 3: System › Machine › How the PC changed (dft*)
 import { renderVals } from './vals/index.js';
 import { decide } from './logic/decision.mjs';   // batch 7: Home as one decision (ONE ordering for the card, the rail, F and Tasks)
@@ -472,5 +473,5 @@ export class Component extends DCLogic {
 }
 bindVersionCardLayer(consoleLayerApi);   // batch 7: the New-version card registers its listeners and timer through the Console layer, and only through it
 Object.assign(Component.prototype, tasksLogic, claudeLogic, claudeLibLogic, claudeChatLogic, runsLogic, commitLogic, sheetLogic, journalLogic, askLogic, paletteLogic, onboardLogic,
-  whatsNewLogic, systemLogic, libraryLogic, projectLogic, claudeVaultLogic, githubLogic, accountsLogic, lifeLogic, statCardLogic, moneyLogic, briefLogic, briefHistoryLogic, briefActLogic, sessionsBoardLogic, crewLogic, launcherLogic, vaultDeskLogic, useLogLogic, moneyStartLogic, deliveryLogic, deliveryCheckLogic, clientsListLogic, moneyAccessLogic, todayLogic, cosmosLogic, driftLogic, securityLogic, consoleSkinLogic, shelfLogic, memoryCardLogic, cheatsLogic, versionCardLogic, delightsLogic);
+  whatsNewLogic, systemLogic, libraryLogic, projectLogic, claudeVaultLogic, githubLogic, accountsLogic, lifeLogic, statCardLogic, moneyLogic, briefLogic, briefHistoryLogic, briefActLogic, sessionsBoardLogic, crewLogic, launcherLogic, vaultDeskLogic, useLogLogic, moneyStartLogic, deliveryLogic, deliveryCheckLogic, clientsListLogic, moneyAccessLogic, todayLogic, cosmosLogic, driftLogic, machineLiveLogic, securityLogic, consoleSkinLogic, shelfLogic, memoryCardLogic, cheatsLogic, versionCardLogic, delightsLogic);
 Component.prototype.renderVals = renderVals;

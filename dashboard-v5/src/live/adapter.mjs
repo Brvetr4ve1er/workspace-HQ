@@ -325,7 +325,8 @@ export function machine(pcHealth) {
     const f = obj(arr(o.fixes)[0]);
     return { id: 'organ-' + o.id, sev: o.status === 'blood' ? 'red' : 'orange', title: String(o.diagnosis || o.label), why: String(o.teaching || ''), fix: String(f.title || 'No automatic fix'), cmd: String(f.command || ''), safe: f.danger === 'safe' };
   });
-  return { VITALS, ISSUES, scannedAt: ph.scanned_at || null, host: obj(ph.host), DETAIL: machineDetail(ph) };
+  // RAW: the report itself, for System › Machine's lead rows (live/machine-view.mjs), which read kind, detail.startup, detail.gpuPeak and the like
+  return { VITALS, ISSUES, scannedAt: ph.scanned_at || null, host: obj(ph.host), DETAIL: machineDetail(ph), RAW: ph };
 }
 
 // System › Machine panels from the pc-health `detail` + `trends` blocks (collector/lib/pc-health.mjs).
@@ -342,7 +343,7 @@ export function machineDetail(pcHealth) {
     .map((p) => ({ name: String(p.name), val: p.pct + '%', sub: 'of the whole CPU', n: p.pct })), 'n');
   const hog = obj(d.hogs);
   const disk = bars(arr(hog.items).map(obj).filter((h) => h.path && fnum(h.gb) != null)
-    .map((h) => ({ name: String(h.label || h.path), path: String(h.path), val: h.gb + ' GB', n: h.gb })), 'n');
+    .map((h) => ({ name: String(h.label || h.path) + (h.fixed === true ? ' (whole folder)' : ''), path: String(h.path), val: h.gb + ' GB', n: h.gb })), 'n');
   const gpus = arr(d.gpus).map(obj).filter((g) => g.name).map((g, i) => ({
     name: String(g.name), val: fnum(g.vramGB) != null ? g.vramGB + ' GB' : '—',
     sub: ['VRAM' + (g.vramSource === 'wmi' ? ' (Windows’ 4 GB-capped figure)' : ''), g.driverDate ? 'driver ' + g.driverDate + (fnum(g.driverDays) != null ? ' · ' + g.driverDays + ' days old' : '') : ''].filter(Boolean).join(' · '),

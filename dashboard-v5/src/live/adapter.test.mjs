@@ -94,7 +94,7 @@ test('machine: organs become vitals; only warn/bad organs become issues', () => 
   assert.deepEqual(m.VITALS, [['CPU', '18 %', 'ok'], ['Storage', '9 GB free', 'bad']]);
   assert.equal(m.ISSUES.length, 1); assert.equal(m.ISSUES[0].safe, true); assert.equal(m.ISSUES[0].sev, 'red');
   const { DETAIL, ...rest } = machine(null);
-  assert.deepEqual(rest, { VITALS: [], ISSUES: [], scannedAt: null, host: {} });
+  assert.deepEqual(rest, { VITALS: [], ISSUES: [], scannedAt: null, host: {}, RAW: {} });
   assert.deepEqual(DETAIL.ram, []); // an absent sidecar still yields empty panels
 });
 
@@ -643,4 +643,10 @@ test('github view: the CI label names the failed checks, says deploys-only, brok
   assert.deepEqual(v.repos.map((r) => [r.ci, r.ciBad]), [['CI failing · build, lint +1', true], ['No CI (deploys only)', false], ['Broken workflow', true], ['CI cancelled', false], ['no CI', false]]);
   assert.deepEqual([v.totals.botPrs, v.totals.otherPrs, v.totals.staleDrafts, v.totals.ciBroken], [2, 1, 3, 1]);
   assert.deepEqual([ghView(GH_RAW, GH_NOW).totals.botPrs, ghView(GH_RAW, GH_NOW).repos[0].ci], [0, 'CI failing']);   // an older sidecar reads as before
+});
+
+test('machine detail: a fixed disk row says it is the whole folder (batch 12)', () => {
+  const m = machine({ organs: [], detail: { hogs: { at: '2026-12-06T10:00:00Z', partial: false, items: [{ path: 'C:/Users/x/AppData/Local', label: 'AppData/Local', gb: 90, fixed: true }, { path: 'C:/Users/x/Videos', label: 'Videos', gb: 30, fixed: false }] } } });
+  assert.deepEqual(m.DETAIL.disk.map((r) => r.name), ['AppData/Local (whole folder)', 'Videos']);
+  assert.equal(m.RAW.detail.hogs.items.length, 2);
 });
