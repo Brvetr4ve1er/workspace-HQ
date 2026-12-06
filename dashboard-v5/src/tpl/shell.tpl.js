@@ -48,7 +48,7 @@ export default String.raw`<div data-hq-theme="{{ themeName }}" data-hq-skin="{{ 
       <sc-if value="{{ L.levelText }}" hint-placeholder-val="{{ true }}">
         <div style="width:116px">
           <div style="display:flex;justify-content:space-between;gap:6px;font-size:12px;color:var(--muted);white-space:nowrap"><span>{{ level.t }}</span><span style="color:var(--accent-text)">{{ displayXp }} xp</span></div>
-          <div style="height:6px;background:var(--ink);margin-top:4px;border-radius:4px;overflow:hidden"><div style="height:100%;width:{{ levelBar }}%;background:var(--gold);transition:width .6s cubic-bezier(.22,1,.36,1)"></div></div>
+          <sc-if value="{{ level.max }}" hint-placeholder-val="{{ false }}"><div style="margin-top:4px;font-size:12px;color:var(--muted);white-space:nowrap">Top level reached</div></sc-if><sc-if value="{{ !level.max }}" hint-placeholder-val="{{ true }}"><div style="height:6px;background:var(--ink);margin-top:4px;border-radius:4px;overflow:hidden"><div style="height:100%;width:{{ levelBar }}%;background:var(--gold);transition:width .6s cubic-bezier(.22,1,.36,1)"></div></div></sc-if>
         </div>
       </sc-if>
     </div>

@@ -16,8 +16,8 @@ test('MILESTONES match the schema achievements (id, name, icon, order)', () => {
 });
 
 test('levelOf: thresholds, progress and the top level', () => {
-  assert.deepEqual(levelOf(0), { l: 1, t: 'Drifter', min: 0, next: 150, pct: 0, toNext: 150 });
+  assert.deepEqual(levelOf(0), { l: 1, t: 'Drifter', min: 0, next: 150, pct: 0, toNext: 150, max: false });
   assert.equal(levelOf(2686).l, 8);
   assert.equal(levelOf(2686).toNext, 414);
-  assert.deepEqual(levelOf(5000), { l: 9, t: 'Grandmaster', min: 3100, next: null, pct: 100, toNext: 0 });
+  assert.deepEqual(levelOf(5000), { l: 9, t: 'Grandmaster', min: 3100, next: null, pct: 100, toNext: 0, max: true });
 });

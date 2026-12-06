@@ -15,7 +15,7 @@ export function levelOf(xp) {
   let i = 0;
   LEVELS.forEach((L, k) => { if (xp >= L[1]) i = k; });
   const c = LEVELS[i], n = LEVELS[i + 1];
-  return { l: c[0], t: c[2], min: c[1], next: n ? n[1] : null, pct: n ? Math.round((xp - c[1]) / (n[1] - c[1]) * 100) : 100, toNext: n ? n[1] - xp : 0 };
+  return { l: c[0], t: c[2], min: c[1], next: n ? n[1] : null, pct: n ? Math.round((xp - c[1]) / (n[1] - c[1]) * 100) : 100, toNext: n ? n[1] - xp : 0, max: !n };
 }
 
 export const NAV = [
