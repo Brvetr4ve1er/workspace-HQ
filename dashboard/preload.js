@@ -211,6 +211,13 @@ contextBridge.exposeInMainWorld('hq', {
     capture: (text) => ipcRenderer.invoke('hq:vault-desk:capture', { text }),
   },
 
+  // Cosmos › Collect (IPC-CONTRACT hq:collect:*): Look at one pasted link, preview, Save one file. The renderer sends the link and ids only.
+  collect: {
+    scan: (url) => ipcRenderer.invoke('hq:collect:scan', { url }),
+    preview: (id) => ipcRenderer.invoke('hq:collect:preview', { id }),
+    save: (id) => ipcRenderer.invoke('hq:collect:save', { id }),
+  },
+
   // Client delivery (IPC-CONTRACT hq:delivery:*): the card on each project page. The renderer sends a project id and validated intents only.
   delivery: {
     read: (projectId) => ipcRenderer.invoke('hq:delivery:read', projectId),

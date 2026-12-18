@@ -44,11 +44,12 @@ test('non-use events, garbage lines and a use line with an unknown or non-string
   assert.deepEqual(make(d).read(), { marks: 1, byTarget: { 'money/': 1 } });
 });
 
-test('SURFACE_TARGETS: the eight older surfaces map to the documented sub-views, and only those', () => {
+test('SURFACE_TARGETS: the eight older surfaces and Cosmos › Collect map to the documented sub-views, and only those', () => {
   assert.deepEqual({ ...U.SURFACE_TARGETS }, {
     crew: 'claude/crew', 'sessions-board': 'claude/sessions', 'clients-list': 'projects/clients',
     'machine-drift': 'system/machine', 'brief-history': 'history/timeline',
     'money-start': 'money/today', 'money-quick': 'money/today', 'money-access': 'money/today',
+    collect: 'cosmos/collect',
   });
   const d = mk();
   day(d, '2026-11-13', ['sessions-board', 'sessions-strip', 'clients-list', 'machine-drift', 'brief-history', 'money-start', 'money-quick', 'money-access'].map((s) => use(s)));
