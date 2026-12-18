@@ -50,6 +50,7 @@ export const CHANGES = [
   { text: 'Cosmos is a new space (key 0): your local pictures and videos in one searchable feed. Search a word, tag:name, a colour or a #hex; open any element large and arrow through; bring your old Cosmos Local clusters and favourites over. Everything stays on this machine.', needs: 'cosIndexOpen' },
   { text: 'A new look, Lantern: ink, bone and brass, a tarot card for each project. Turn it on under Settings > Appearance.', needs: 'cslChooseLantern' },
   { text: 'Numbers you can trust more: secrets are counted in real source files only, unpushed work counts every branch, GitHub waiting means a person asked you to review, and System > Machine leads with what you can act on, each figure saying how old it is.' },
+  { text: 'Cosmos › Collect: paste one link to a page or a file, Look, and save the pictures and videos it really offers, one file per click, into Downloads/WorkspaceHQ/grabs. Each saved file lands in Cosmos. Pages that need a login, and Instagram, Facebook, TikTok, X and YouTube pages, are not read.', needs: 'clcLook' },
 ];
 
 // ---- pure helpers (unit-tested) ------------------------------------------------

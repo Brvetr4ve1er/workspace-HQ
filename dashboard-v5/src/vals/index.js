@@ -48,6 +48,7 @@ import { securityVals } from './security.js';   // Security space (batch 4): ONE
 import { cosmosVals } from './cosmos.js';   // Cosmos space (key 0): the Feed, lightbox, index overlay and import report (cos*)
 import { briefHistoryVals } from './brief-history.js';   // what the Brief noticed and how it ended: Operator rows, footer, all-clear card (bhs*)
 import { todayVals } from './today.js';   // Home › Where today went: the ribbon (tdy*)
+import { collectVals } from './collect.js';   // Cosmos › Collect: one pasted link, Look, Save one file; also the Feed's own condition (clcv.feedOn): ONE top-level key clcv
 import { vaultDeskVals } from './vault-desk.js';   // Life › Notes › Vault desk: today's daily note and one capture line: ONE top-level key vdkv
 import { crewVals } from './crew.js';   // Claude › Crew: the installed skills by role and Start: ONE top-level key crwv
 import { moneyStartVals } from './money-start.js';   // Money in one minute: the start card + the quick line (mst*)
@@ -57,7 +58,7 @@ import { workbenchVals } from './workbench.js';   // batch 8: the Workbench look
 
 const SURFACES = [
   shellVals, homeVals, projectsVals, projectPageVals, tasksVals, scrubVals, runsVals, askVals, paletteVals,
-  focusVals, commitVals, overlaysVals, automationsVals, claudeVals, claudeLibVals, claudeChatVals, historyVals, systemVals, lifeVals, extrasVals, claudeVaultVals, githubVals, accountsVals, moneyVals, briefVals, briefHistoryVals, reachVals, moneyAccessVals, todayVals, sessionsBoardVals, moneyStartVals, deliveryVals, shelfVals, memoryCardVals, cheatsVals, versionCardVals, delightsVals, deliveryCheckVals, clientsVals, cosmosVals, driftVals, securityVals, crewVals, vaultDeskVals, workbenchVals, lanternVals, launcherVals, consoleSkinVals,
+  focusVals, commitVals, overlaysVals, automationsVals, claudeVals, claudeLibVals, claudeChatVals, historyVals, systemVals, lifeVals, extrasVals, claudeVaultVals, githubVals, accountsVals, moneyVals, briefVals, briefHistoryVals, reachVals, moneyAccessVals, todayVals, sessionsBoardVals, moneyStartVals, deliveryVals, shelfVals, memoryCardVals, cheatsVals, versionCardVals, delightsVals, deliveryCheckVals, clientsVals, cosmosVals, driftVals, securityVals, crewVals, vaultDeskVals, collectVals, workbenchVals, lanternVals, launcherVals, consoleSkinVals,
 ];
 
 export function renderVals() {

@@ -13,6 +13,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import feedTpl from '../tpl/cosmos.tpl.js';
 import overlaysTpl from '../tpl/cosmos-overlays.tpl.js';
+import collectTpl from '../tpl/collect.tpl.js';   // joined at the end of cosmos.tpl.js; checked on its own by logic/collect-bindings.test.mjs
 import { resolve } from '../dc/runtime.js';
 import { cosmosVals, COS_OFF } from '../vals/cosmos.js';
 import { cosmosLogic, cosInitState } from './cosmos.js';
@@ -23,7 +24,8 @@ import { emptyCosmos } from '../live/cosmos-slice.mjs';
 globalThis.window = globalThis.window || { HQFx: { sfx() {} } };
 
 const SRC = join(dirname(fileURLToPath(import.meta.url)), '..');
-const FRAGMENTS = { 'tpl/cosmos.tpl.js': feedTpl, 'tpl/cosmos-overlays.tpl.js': overlaysTpl };
+assert.ok(feedTpl.endsWith(collectTpl), 'cosmos.tpl.js ends with the Collect fragment');
+const FRAGMENTS = { 'tpl/cosmos.tpl.js': feedTpl.slice(0, feedTpl.length - collectTpl.length), 'tpl/cosmos-overlays.tpl.js': overlaysTpl };
 const SOURCES = Object.fromEntries(Object.keys(FRAGMENTS).map((f) => [f, readFileSync(join(SRC, f), 'utf8')]));
 
 // ---- the fully-populated vals: Feed with groups, lightbox on an imported file (title edit, trash question armed), index overlay
@@ -63,7 +65,7 @@ function paths(expr) {
 }
 
 const scopeFor = (t) => {
-  const scope = { ...ON, v: { cosmos: true } };
+  const scope = { ...ON, v: { cosmos: true }, clcv: { feedOn: true } };
   for (const l of loops(t)) {
     const list = resolve(ON, l.list);
     assert.ok(Array.isArray(list) && list.length > 0, 'the fully-populated vals must give ' + l.list + ' an item to check ' + l.as + '.* against');
@@ -96,6 +98,7 @@ test('every binding root is a key of the ON vals and of the frozen OFF object (o
         const name = root[0];
         if (vars.has(name)) continue;
         if (name === 'v') { assert.equal(p, 'v.cosmos', f + ': the only shared root a Cosmos fragment may read is v.cosmos, got {{ ' + b + ' }}'); continue; }
+        if (name === 'clcv') { assert.equal(p, 'clcv.feedOn', f + ': the Feed reads only clcv.feedOn from Collect, got {{ ' + b + ' }}'); continue; }
         assert.ok(Object.prototype.hasOwnProperty.call(ON, name), f + ': {{ ' + b + ' }} is not a key of the ON vals');
         assert.ok(Object.prototype.hasOwnProperty.call(COS_OFF, name), f + ': {{ ' + b + ' }} is not a key of the frozen OFF vals');
       }

@@ -54,7 +54,7 @@
     system: [['machine', 'Machine'], ['clutter', 'Workspace clutter']],
     life: [['screen', 'Screen time'], ['notes', 'Notes']],
     money: [['today', 'Today'], ['runway', 'Runway'], ['jars', 'Jars'], ['inbox', 'Inbox']],
-    cosmos: [['feed', 'Feed']],
+    cosmos: [['feed', 'Feed'], ['collect', 'Collect']],
     security: [['map', 'Map'], ['health', 'Health'], ['setup', 'Setup'], ['generate', 'Generator']],
   };
 
@@ -66,6 +66,7 @@
     'sessions-board': 'claude/sessions',   // 'sessions-strip' is absent on purpose: the strip renders on Home, so it proves no Sessions visit
     'clients-list': 'projects/clients', 'machine-drift': 'system/machine', 'brief-history': 'history/timeline',
     'money-start': 'money/today', 'money-quick': 'money/today', 'money-access': 'money/today',
+    collect: 'cosmos/collect',   // 'collect-save' is absent on purpose: a Save happens on the Collect view, which 'collect' already proves a visit to
   });
 
   const norm = (s) => String(s).toLowerCase().normalize('NFKD').replace(/[̀-ͯ]/g, '');

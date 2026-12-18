@@ -1243,6 +1243,7 @@ if (!app.requestSingleInstanceLock()) {
     navBridge = require('./nav-bridge').init({ ipcMain, getWin: () => win, createWindow });   // v5 clean pass: hq:open-at (+ tray openAt)
     require('./quick-targets').init({ ipcMain, latest, trayBrief, showMainAt, runScan, log: (f) => useLogApi.mark(f.surface, f.action), isCastSender: (e) => !!castWin && !castWin.isDestroyed() && e.sender === castWin.webContents });   // quick-run palette: Needs-you rows + Go mode (IPC-CONTRACT hq:quick:*); only the cast window may call
     require('./grab-routes').setDeps({ dataDir: DATA, grabRoot: path.join(app.getPath('downloads'), 'WorkspaceHQ', 'grabs'), addClip: (a) => cosmosCtl.addClip(a), log: (m) => console.log(m) });   // Bridge 0.8.0: POST /library/grab (a grabbed file also lands in Cosmos as a clip; CONTRACT "Local bridge routes")
+    require('./collect').init({ ipcMain, getWin: () => win, grabRoot: path.join(app.getPath('downloads'), 'WorkspaceHQ', 'grabs'), addClip: (a) => cosmosCtl.addClip(a), log: (m) => console.log(m) });   // Cosmos › Collect: Look at one pasted link, Save one file per click into the same grab folder (IPC-CONTRACT hq:collect:*; main window only)
     require('./assist-bridge-routes').setDeps({ dataDir: DATA, dialog, openAt: (r) => showMainAt(r), log: (m) => console.log(m) });   // Bridge 0.7.0: POST /pair (native dialog), GET /assist/brief, POST /assist/open (CONTRACT "Local bridge routes")
     createWindow(!START_HIDDEN);
     createTray();
