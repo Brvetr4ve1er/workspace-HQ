@@ -67,3 +67,12 @@ No queue, no pause/resume, no Save all or select-all (the owner's 2026-11-08 rul
 - Previews load automatically for the first 12 images under 1.5 MB. Prefer a Preview button only?
 - A Save whose file landed in Downloads while Cosmos had no folder yet says "saved to Downloads, set Cosmos up to keep it" (the Bridge's behaviour). Fine?
 - robots.txt is always honoured for page reads; there is no switch. Fine?
+
+## As built (2026-12-18, stamp 2026-12-18.batch13)
+
+- Error taxonomy gained three codes: `BUSY` (a Look or Save is already running), `LIMIT` (the hour's cap), `NOT_KEPT` (a real media file Cosmos would not keep as a clip). `RATE_LIMITED` stays for a site's own 429.
+- A Save is written as `<name>.part` with an exclusive create, then hard-linked to a free final name (copy with no-overwrite where a link is refused) and the part removed. A rename was not used because it can replace a file that appeared in the meantime. A symlinked site folder is refused.
+- KEPT types are exactly what Cosmos keeps as a clip (png, jpeg, gif, webp, mp4, quicktime, webm). Collect is stricter than `cosmos/clips.mjs` sniff, which takes any ftyp box as MP4 (so an AVIF or HEIC would pass there). That looseness is pre-existing and was left alone; a parity test pins Collect ⊆ Cosmos.
+- The fake preload's invented page lives on `page.example`, not `example.test`.
+- The three open questions shipped with their defaults (automatic previews for the first 12 images under 1.5 MB, the no-folder words, robots.txt always honoured).
+- `SURFACE_TARGETS` gains `collect` only, as planned; the pins in `cast-modes.test.mjs`, `use-counts.test.mjs` and `use-log.test.mjs` were updated with it.
