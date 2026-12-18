@@ -14,6 +14,7 @@ import { NAV, SUBS } from './live/catalog.mjs';
 import { TRAILERS } from './logic/whats-new.js';
 import { gapsOf } from './live/adapter.mjs';
 import { cosInitState } from './logic/cosmos.js';
+import { clcClean } from './logic/collect-view.mjs';   // Cosmos › Collect selftest states clean their invented answer the way the mixin does
 import { shelfStates, shelfInitState, swapProjects } from './selftest-shelf.mjs';   // batch 7: Projects > Shelf (the Console layer's cartridge view)
 
 // + Ask's chat and sources (v3's keys, contract K-1): Ask saves them itself, so a combo must not leave its sample behind
@@ -22,7 +23,7 @@ const LOCAL_KEYS = ['whq3-prefs', 'hq-theme', 'hq-theme-migrated', 'hq-oracle-ch
 const CLEAR = { dlxRoom: false, dlxRun: false, /* batch 7: the back room is shut and the attract scene is not playing */ vcShow: false, /* batch 7: the New-version card is not showing */ homeMore: true, /* batch 7: the sweep walks Home with More on Home OPEN so Portfolio, Changes, the ribbon and the strip stay covered; the ho1-* rows set it both ways */ paletteOpen: false, paletteMode: 'go', paletteQuery: '', paletteSel: 0, askOpen: false, runsOpen: false, scrubOpen: false, settingsOpen: false, cheatOpen: false, moreOpen: false, ambientOverlay: false, focus: null, confirm: null, commit: null, sheet: null, levelUp: null, onboard: null, vault: null, lightbox: null, pageMore: false, whatsNewOpen: false, whatsNewMissing: {}, clSrc: 'all', clProj: '', clSince: 'all', clQuery: '', clSearched: false, clOpen: false, clExpanded: {}, clForgetAsk: false, clLinkPick: '', ccOpen: false, ccConv: null, ccProj: '', ccText: '', ccMode: 'read-only', ccTurn: null, ccSending: false,
   // Phase 3 surface state (app.js initState, contract K-4), back to its defaults before every combo
   sysExamining: false, sysSaves: {}, fixed: [], libKind: 'all', libSource: 'all', libSchool: 'all', libShow: 40, libRescanning: false, autoQuery: '',
-  projSearch: '', projStatus: 'all', askChecking: false, mny: {}, mst: {}, dlv: {}, dlvBusy: false, brfBusy: false, cls: null, crw: null, crwBusy: [], lnch: null, vdk: null, batOpen: null, batBal: '', batBusy: false, batDone: {},
+  projSearch: '', projStatus: 'all', askChecking: false, mny: {}, mst: {}, dlv: {}, dlvBusy: false, brfBusy: false, cls: null, crw: null, crwBusy: [], lnch: null, vdk: null, clc: null, batOpen: null, batBal: '', batBusy: false, batDone: {},
   // Reach (Settings): the loaded rows and their errors, back to unloaded before every combo
   rchRows: null, rchAt: null, rchError: '', rchBusy: false,
   // Money for Claude sessions (Settings): the switch as main last said it, back to unloaded before every combo
@@ -872,6 +873,36 @@ export async function run(W = window.WHQ) {
                 L.setState(Object.assign({}, CLEAR, base, { themePref: theme, snapOffset: 0 }, patch));
               });
             } finally { W.store.hq = hq5; delete L.vdkArrive; }
+          }
+        }
+        // Cosmos › Collect (2026-12-18: one pasted link, Look, Save one file): every state of the view. The answer is put straight into the clc state (cleaned the
+        // way the mixin cleans main's answer); collect-offline hides hq.collect for one combo. Invented names and addresses only (example domains).
+        {
+          const hq6 = W.store.hq;
+          const PNG1 = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=';
+          const cRow = (o) => Object.assign({ id: 'aaaaaaaaaaaaaaaa', kind: 'image', site: 'cdn.selftest.example', name: 'selftest.jpg', mime: 'image/jpeg', width: 1600, height: 900, bytes: 240000, quality: 'largest-variant', via: 'img:srcset', dimsFrom: 'header', previewable: true, problem: null }, o);
+          const cAns = (o) => clcClean(Object.assign({ page: 'https://selftest.example/post', source: 'webpage', capability: { id: 'webpage', label: 'Public web page', state: 'limited' }, title: 'Selftest page',
+            candidates: [cRow(), cRow({ id: 'bbbbbbbbbbbbbbbb', kind: 'video', name: 'selftest.mp4', mime: 'video/mp4', width: null, height: null, bytes: null, quality: 'metadata', via: 'og:video', dimsFrom: null, previewable: false }),
+              cRow({ id: 'cccccccccccccccc', name: 'selftest', mime: 'image/avif', width: 800, height: null, dimsFrom: 'page', previewable: false, problem: { code: 'NOT_KEPT', words: 'Cosmos keeps pictures and videos only.' } })],
+            skipped: { audio: 2, other: 1 }, warnings: [{ code: 'REDIRECTED', words: 'Followed 1 redirect.' }], next: 'Look reads this one page only.', error: null }, o));
+          const clc = (o) => ({ clc: Object.assign({ url: 'https://selftest.example/post', busy: false, result: null, error: '', previews: {}, saving: null, saved: {}, failed: {} }, o) });
+          for (const [name, offline, patch] of [
+            ['collect-offline', true, clc({})],
+            ['collect-idle', false, clc({ url: '' })],
+            ['collect-busy', false, clc({ busy: true })],
+            ['collect-rows', false, clc({ result: cAns(), previews: { aaaaaaaaaaaaaaaa: PNG1 } })],
+            ['collect-saving', false, clc({ result: cAns(), saving: 'aaaaaaaaaaaaaaaa' })],
+            ['collect-saved', false, clc({ result: cAns(), saved: { aaaaaaaaaaaaaaaa: { name: 'selftest (2).jpg', site: 'cdn.selftest.example', cosmos: 'duplicate' } }, failed: { bbbbbbbbbbbbbbbb: 'The server refused the request.' } })],
+            ['collect-platform', false, clc({ result: cAns({ source: 'instagram', capability: { id: 'instagram', label: 'Instagram', state: 'unavailable' }, title: '', candidates: [], skipped: { audio: 0, other: 0 }, warnings: [], next: 'Open the post in your browser and use the Bridge’s Find the best version.', error: { code: 'UNSUPPORTED_SOURCE', words: 'This site is not read here.' } }) })],
+            ['collect-error', false, clc({ result: cAns({ page: null, source: null, capability: null, title: '', candidates: [], skipped: { audio: 0, other: 0 }, warnings: [], next: '', error: { code: 'NETWORK_TIMEOUT', words: 'The server did not respond in time.' } }) })],
+          ]) {
+            try {
+              await combo([theme, 'p3:' + name].join(' '), () => {
+                if (offline && hq6) W.store.hq = Object.assign({}, hq6, { collect: undefined });
+                L.go('cosmos', 'collect');
+                L.setState(Object.assign({}, CLEAR, base, { themePref: theme, snapOffset: 0 }, patch));
+              });
+            } finally { W.store.hq = hq6; }
           }
         }
         // Projects > Clients (batch 2: the list of client jobs): every state of the list. The rows are put straight into the cls state and the arrival read is

@@ -36,6 +36,8 @@
 //   launcher-render · launcher-add · launcher-remove · launcher-allow-command · launcher-open-workspace · launcher-refuse · launcher-palette · launcher-setup-row
 // The Vault desk (batch 8; --preload=fake; tools/cdp-vault-desk.mjs; the fake's hq.vaultDesk answers an invented vault with one note and twelve recent names, sessionStorage hqFake:vaultDesk picks a state; each scenario ends with hqFake.reset(true) and the state back to its default):
 //   vault-desk-read · vault-desk-capture · vault-desk-missing-note · vault-desk-open
+// Cosmos › Collect (2026-12-18; --preload=fake; tools/cdp-collect.mjs; the fake's hq.collect answers an invented page on page.example with three files, sessionStorage hqFake:collect picks a state; each scenario ends with hqFake.reset(true)):
+//   collect-look · collect-save · collect-refused · collect-platform · collect-feed-unchanged
 // The Workbench look (batch 8; --preload=fake; tools/cdp-workbench.mjs; the second Console-layer look: its sheet, the red accent, the five small pictures with real numbers, the reduced-motion rule, leaving it; each scenario ends with hqFake.reset(true) and the layer put back)
 //   workbench-skin · workbench-art · workbench-reduced-motion · workbench-leave
 // The Lantern look (batch 11; --preload=fake; tools/cdp-lantern.mjs; the third Console-layer look: its sheet, the serif headings, the five readout cards and the project's own card with real numbers, the face-down card for a number not read yet, the blood-red urgent row, the reduced-motion rule, leaving it; each scenario ends with hqFake.reset(true)):
@@ -108,6 +110,7 @@ import { makeCrewScenarios } from './cdp-crew.mjs';
 import { makeDevCommandScenarios } from './cdp-dev-command.mjs';
 import { makeLauncherScenarios } from './cdp-launcher.mjs';   // batch 9: the Launcher screens (launcher-*)
 import { makeVaultDeskScenarios } from './cdp-vault-desk.mjs';
+import { makeCollectScenarios } from './cdp-collect.mjs';
 import { makeLanternScenarios } from './cdp-lantern.mjs';   // batch 11: lantern-skin, lantern-art, lantern-sealed, lantern-reduced-motion, lantern-leave
 import { makeWorkbenchScenarios } from './cdp-workbench.mjs';   // batch 8: workbench-skin, workbench-art, workbench-reduced-motion, workbench-leave
 import { makeBriefActScenarios } from './cdp-brief-act.mjs';
@@ -2153,6 +2156,7 @@ Object.assign(SCENARIOS, makeCrewScenarios({ fresh, sleep }));
 Object.assign(SCENARIOS, makeDevCommandScenarios({ fresh, sleep }));
 Object.assign(SCENARIOS, makeLauncherScenarios({ fresh, sleep }));
 Object.assign(SCENARIOS, makeVaultDeskScenarios({ fresh, sleep }));
+Object.assign(SCENARIOS, makeCollectScenarios({ fresh, sleep }));
 Object.assign(SCENARIOS, makeWorkbenchScenarios({ fresh, sleep }));
 Object.assign(SCENARIOS, makeLanternScenarios({ fresh, sleep }));
 Object.assign(SCENARIOS, makeBriefActScenarios({ fresh, sleep }));
