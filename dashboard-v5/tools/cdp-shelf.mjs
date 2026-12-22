@@ -87,7 +87,7 @@ export const PAGE = {
   toggleInfo: `(() => { const g = document.querySelector(${q(SEL.toggle)}); return { group: g ? { role: g.getAttribute('role'), label: g.getAttribute('aria-label') } : null, buttons: [...document.querySelectorAll(${q(SEL.toggleBtn)})].map((b) => ({ view: b.getAttribute('data-shelf-view'), pressed: b.getAttribute('aria-pressed'), text: b.textContent.trim() })) }; })()`,
   valsInfo: `(() => { const v = ${L_}.renderVals().shfv; return v ? { on: v.on, listOn: v.listOn, shelfOn: v.shelfOn, toggle: v.toggle.length, rows: v.rows.length, lift: v.lift, countLine: v.countLine, inserted: v.insertedList.length } : null; })()`,
   worstFirst: WORST,
-  listCards: "[...document.querySelectorAll('main button')].filter((b) => /est\\./.test(b.textContent)).length",
+  listCards: "[...document.querySelectorAll('main button')].filter((b) => /estimate/.test(b.textContent)).length",
   listCardsWanted: `${L_}.renderVals().projCards.length`,
   setSearch: (text) => `(() => { const i = document.querySelector(${q(SEL.search)}); if (!i) return false; i.focus(); i.value = ${q(text)}; i.dispatchEvent(new Event('input', { bubbles: true })); return true; })()`,
   focusSearch: `(() => { const i = document.querySelector(${q(SEL.search)}); if (!i) return false; i.focus(); return document.activeElement === i; })()`,

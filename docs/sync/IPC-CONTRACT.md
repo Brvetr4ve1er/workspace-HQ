@@ -852,6 +852,14 @@ Main: `dashboard/machine-history.js` (new file, read-only; one `init` line in `m
 |---|---|---|---|---|
 | `machineHistory.read()` | `hq:machine-history:read` | none | `{ ok:true, rows:[{ at, cpu, ram, diskFreeGB, startup, temp, pingMs, updateDays }], disk:{ lines:[{ label, deltaGB, days }], note }, counts:{ rows, dropped, diskDays } }` or `{ error }` | Only those eight history fields are returned: `gpuDriverDays`, `gpuTempC`, `battery` and any path are never returned. At most 200 rows, files over 1 MB are refused. `disk.lines` are the folders that grew (newest complete reading against the complete one nearest 7 days earlier, at least 0.1 GB, at most 5), labels only. Read-only: it never moves or fixes a corrupt store, it only degrades `disk.note`. |
 
+### Machine live — one cheap reading while the app is up (batch 12 dish 4, 2026-12-06; additive; row written before the handler lands)
+
+Main: `dashboard/machine-live.js` (new file; one `init` line in `main.js`). Preload group `hq.machineLive`. MAIN WINDOW ONLY (`main-gate.js` `fromMain`). No push channel: System opens it once per arrival and Re-examine asks again with `force`; the Status rail's machine line reads the same answer.
+
+| Preload | Channel | Args | Answer | Notes |
+|---|---|---|---|---|
+| `machineLive.read(force?)` | `hq:machine-live:read` | `{ force?: boolean }` | `{ ok:true, sample, recent:[sample], fresh }` or `{ error, sample?, recent? }` | `sample = { at, availMB, commitPct, totalMB, uptimeHrs, rebootPending, gpuTempC }`: numbers and booleans or null, never a path, a name or a process. One PowerShell call (available memory, commit charge, uptime, restart pending, the NVIDIA temperature when nvidia-smi exists; no folder sizing, no window). Reused for 60 s; `force` skips that; one probe at a time. After a failed probe the answer carries `error` AND the last good `sample`. A background tick runs at start (8 s after boot) and every 15 minutes, skipped once the main window has been hidden for more than 10 minutes. |
+
 ### Security — the account map, health and setup (batch 4, 2026-11-11; additive; rows written before the handlers land)
 
 Main: `dashboard/security.js` (new file; ONE `init` line in `main.js`, placed after the use-log init), with `security-store.js` and `security-vault.js`. Preload group `hq.security`. Data: CONTRACT.md "`data/security/*`". Usage mark surfaces `security` and `security-refresh` (the renderer marks them through `hq:use`). No push channel.

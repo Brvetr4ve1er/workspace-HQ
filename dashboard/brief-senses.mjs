@@ -23,7 +23,7 @@ export const SENSE_RULES = ['prod-deploy-error', 'ci-red', 'session-left-dirty',
 
 const H = 3600e3, D = 24 * H;
 export const SIDECAR_MAX_MS = 72 * H;      // older than this: silent + an errors[] entry
-export const CI_RECENT_MS = 14 * D;        // a repo pushed longer ago than this keeps its red quietly
+export const CI_RECENT_MS = 14 * D;        // a default branch whose head commit is older than this keeps its red quietly (same rule as collector/lib/github.mjs totals.ciFailing)
 export const SESSION_ENDED_MS = 3 * 60e3;  // no activity for this long = the session ended
 export const DIRTY_MIN = 10;               // uncommitted files that count without an edit call (mirrors brief-core)
 export const EDIT_TOOLS = ['Edit', 'Write', 'MultiEdit', 'NotebookEdit'];
@@ -142,13 +142,17 @@ export const SENSE_FNS = {
 
   'ci-red': ({ github, now }) => {
     const st = sidecarState(github, now); if (!st.ok) return null;
+    // the default branch's head commit decides: its date for recency and for the key, its checks for the words
+    const head = (r) => msOf(isObj(r.lastCommit) ? r.lastCommit.at : null);
     const hits = arr(github.repos).filter((r) => isObj(r) && r.ci === 'failure' && !r.archived && !r.fork
-      && msOf(r.pushedAt) !== null && now - msOf(r.pushedAt) <= CI_RECENT_MS);
+      && head(r) !== null && now - head(r) <= CI_RECENT_MS);
     if (!hits.length) return null;
-    const top = hits.reduce((a, b) => (msOf(b.pushedAt) > msOf(a.pushedAt) ? b : a));
-    return { key: 'ci-red:' + (top.full || top.name || '?') + ':' + top.pushedAt, severity: 'med',
-      text: 'CI is failing on ' + name(top.name || top.full, 'a repo') + andMore(hits.length - 1, 'repo'),
-      why: 'The last push to it did not pass its checks.', source: 'github', age: 'github.json ' + ago(st.atMs, now),
+    const top = hits.reduce((a, b) => (head(b) > head(a) ? b : a));
+    const failed = isObj(top.ciChecks) ? arr(top.ciChecks.failedNames).map((n) => name(n, '')).filter(Boolean) : [];
+    const check = failed.length ? ' (' + failed[0] + (failed.length > 1 ? ' and ' + (failed.length - 1) + ' more' : '') + ')' : '';
+    return { key: 'ci-red:' + (top.full || top.name || '?') + ':' + top.lastCommit.at, severity: 'med',
+      text: "The default branch's checks are failing on " + name(top.name || top.full, 'a repo') + check + andMore(hits.length - 1, 'repo'),
+      why: 'The newest commit on its default branch did not pass its checks.', source: 'github', age: 'github.json ' + ago(st.atMs, now),
       action: go('projects', 'github'), others: hits.length - 1, subject: String(top.full || top.name || '?') };
   },
 
@@ -164,18 +168,26 @@ export const SENSE_FNS = {
 
   'review-waiting': ({ github, now }) => {
     const st = sidecarState(github, now); if (!st.ok) return null;
-    const prs = arr(github.waiting).filter((w) => isObj(w) && w.draft !== true);
+    // only a review asked of the owner by a person counts (older sidecars: no kind / no authorBot read as a person's review)
+    const prs = arr(github.waiting).filter((w) => isObj(w) && w.draft !== true && w.authorBot !== true && (w.kind === undefined || w.kind === 'review'));
     if (!prs.length) return null;
     const newest = prs.map((w) => msOf(w.updatedAt)).filter((m) => m !== null).sort((a, b) => b - a)[0];
     return { key: 'review-waiting:' + (newest === undefined ? 'unknown' : new Date(newest).toISOString()), severity: 'low',
       text: prs.length === 1 ? 'A pull request is waiting on you' : prs.length + ' pull requests are waiting on you',
-      why: 'Someone — or a bot — is waiting for your review.', source: 'github', age: 'github.json ' + ago(st.atMs, now),
+      why: 'Someone asked you to review it.', source: 'github', age: 'github.json ' + ago(st.atMs, now),
       action: go('projects', 'github'), others: prs.length - 1 };
   },
 
-  'reboot-pending': ({ pcDetail, now }) => {
+  'reboot-pending': ({ pcDetail, machineLive, now }) => {
     if (!isObj(pcDetail) || pcDetail.rebootPending !== true) return null;
     const st = sidecarState({ at: pcDetail.scannedAt }, now); if (!st.ok) return null;
+    // the live probe is newer than the scan: if its last reading (under 6 h old) says no restart is pending, or the PC has been up for
+    // less time than has passed since the scan, the owner already restarted, so the scan's flag is stale
+    const live = arr(machineLive).filter((x) => isObj(x) && msOf(x.at) !== null && now - msOf(x.at) <= 6 * 3600e3).sort((a, b) => msOf(b.at) - msOf(a.at))[0];
+    if (live) {
+      if (live.rebootPending === false) return null;
+      if (typeof live.uptimeHrs === 'number' && live.uptimeHrs < (msOf(live.at) - st.atMs) / 3600e3) return null;
+    }
     return { key: 'reboot-pending:' + new Date(st.atMs).toISOString().slice(0, 10), severity: 'low',
       text: 'This PC is waiting for a restart', why: 'Updates are installed but not applied until it restarts.', source: 'pc-health',
       age: 'pc-health ' + ago(st.atMs, now), action: go('system', 'machine'), others: 0 };

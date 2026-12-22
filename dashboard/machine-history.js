@@ -56,7 +56,11 @@ function create({ dataDir, fsMod = fs, diskHistory } = {}) {
     const rows = [];
     let dropped = 0;
     for (const r of list.slice(-MAX_ROWS)) { const p = pickRow(r); if (p) rows.push(p); else dropped++; }
-    return { rows, dropped };
+    // batch 12: sorted by the local stamp, and one row per run (two rows with the same `at` are one run: the later wins); older files held rows out of order
+    const byAt = new Map();
+    for (const r of rows) byAt.set(r.at, r);
+    const sorted = [...byAt.values()].sort((x, y) => (x.at < y.at ? -1 : x.at > y.at ? 1 : 0));
+    return { rows: sorted, dropped };
   }
 
   function readDisk() {

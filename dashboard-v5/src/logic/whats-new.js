@@ -49,6 +49,7 @@ export const CHANGES = [
   { text: 'Money starts in one minute (three optional balances, the rate, payday), then one line logs a spend: type “150 cafe” or “taxi 400” on Money › Today, in Ctrl K, or in the Ctrl+Alt+X quick-run box. A line it is unsure about goes to the Inbox instead.', needs: 'mstStart' },
   { text: 'Cosmos is a new space (key 0): your local pictures and videos in one searchable feed. Search a word, tag:name, a colour or a #hex; open any element large and arrow through; bring your old Cosmos Local clusters and favourites over. Everything stays on this machine.', needs: 'cosIndexOpen' },
   { text: 'A new look, Lantern: ink, bone and brass, a tarot card for each project. Turn it on under Settings > Appearance.', needs: 'cslChooseLantern' },
+  { text: 'Numbers you can trust more: secrets are counted in real source files only, unpushed work counts every branch, GitHub waiting means a person asked you to review, and System > Machine leads with what you can act on, each figure saying how old it is.' },
 ];
 
 // ---- pure helpers (unit-tested) ------------------------------------------------

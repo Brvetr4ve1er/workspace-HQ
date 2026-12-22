@@ -90,7 +90,7 @@ export function createStore(DATA, hq) {
     AUTOS: auto.AUTOS, INTERACTIVE: auto.INTERACTIVE, autoCounts: auto.counts,
     LIBRARY: auto.LIBRARY, SCHEDULED: auto.SCHEDULED, INITIAL_RUNS: auto.RUNS, autoTotal: auto.total,
     get ISSUES() { return mach().ISSUES; }, get VITALS() { return mach().VITALS; },
-    get pcScannedAt() { return mach().scannedAt; }, get pcHost() { return mach().host; }, get MACHINE() { return mach().DETAIL; },
+    get pcScannedAt() { return mach().scannedAt; }, get pcHost() { return mach().host; }, get MACHINE() { return mach().DETAIL; }, get pcRaw() { return mach().RAW; },
     get GITHUB() { return gh(); },
     get ACCOUNTS() { return acc(); },
     get CLUTTER() { return A.clutter(at(0).inventory); },

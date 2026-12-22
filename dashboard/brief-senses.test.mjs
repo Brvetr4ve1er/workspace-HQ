@@ -39,34 +39,46 @@ test('prod-deploy-error: several failures say "and N more", the newest failure i
 });
 
 // ---- ci-red ----------------------------------------------------------------------------------------------------------
-const repo = (full, o = {}) => ({ full: 'owner/' + full, name: full, ci: 'failure', archived: false, fork: false, pushedAt: iso(NOW - 2 * D), ...o });
+const repo = (full, o = {}) => ({ full: 'owner/' + full, name: full, ci: 'failure', archived: false, fork: false, pushedAt: iso(NOW - 2 * D), lastCommit: { at: iso(NOW - 2 * D), title: 'placeholder' }, ...o });
+const commitAt = (ms) => ({ lastCommit: { at: iso(ms), title: 'placeholder' } });
 const github = (repos, o = {}) => ({ state: 'ok', at: fresh, partial: false, repos, waiting: [], ...o });
 
-test('ci-red: a failing repo pushed inside 14 days fires (med) and keys on its pushedAt', () => {
+test('ci-red: a failing default branch with a recent head commit fires (med) and keys on that commit date', () => {
   const r = repo('alpha-site');
   const it = run('ci-red', { github: github([r]) });
-  assert.equal(it.key, 'ci-red:owner/alpha-site:' + r.pushedAt);
+  assert.equal(it.key, 'ci-red:owner/alpha-site:' + r.lastCommit.at);
   assert.equal(it.severity, 'med');
-  assert.equal(it.text, 'CI is failing on alpha-site');
+  assert.equal(it.text, "The default branch's checks are failing on alpha-site");
   assert.deepEqual(it.action, { kind: 'go', tab: 'projects', sub: 'github' });
   assert.equal(it.age, 'github.json 3 h ago');
 });
-test('ci-red: silent at 125 days, for ci null, passing, archived and forks', () => {
-  for (const r of [repo('a', { pushedAt: iso(NOW - 125 * D) }), repo('b', { ci: null }), repo('c', { ci: 'success' }), repo('d', { archived: true }), repo('e', { fork: true }), repo('f', { pushedAt: 'nope' })]) {
+test('ci-red: names the failed check, and says how many more', () => {
+  const one = run('ci-red', { github: github([repo('alpha-site', { ciChecks: { failedNames: ['build'] } })]) });
+  assert.equal(one.text, "The default branch's checks are failing on alpha-site (build)");
+  const two = run('ci-red', { github: github([repo('alpha-site', { ciChecks: { failedNames: ['build', 'lint'] } })]) });
+  assert.equal(two.text, "The default branch's checks are failing on alpha-site (build and 1 more)");
+});
+test('ci-red: silent at 125 days, for ci null, passing, broken, cancelled, archived, forks, and without a head commit date', () => {
+  for (const r of [repo('a', commitAt(NOW - 125 * D)), repo('b', { ci: null }), repo('c', { ci: 'success' }), repo('d', { archived: true }), repo('e', { fork: true }),
+    repo('f', { lastCommit: { at: 'nope' } }), repo('g', { lastCommit: null }), repo('h', { ci: 'cancelled' }), repo('i', { ci: 'broken' })]) {
     assert.equal(run('ci-red', { github: github([r]) }), null, r.name);
   }
 });
-test('ci-red: a new push re-keys it; several repos name the newest and count the rest', () => {
+test('ci-red: an old push with a fresh head commit still counts, a fresh push on an old head does not (the head commit decides)', () => {
+  assert.ok(run('ci-red', { github: github([repo('a', { pushedAt: iso(NOW - 200 * D), ...commitAt(NOW - D) })]) }));
+  assert.equal(run('ci-red', { github: github([repo('a', { pushedAt: iso(NOW - D), ...commitAt(NOW - 200 * D) })]) }), null);
+});
+test('ci-red: a new head commit re-keys it; several repos name the newest and count the rest', () => {
   const a = run('ci-red', { github: github([repo('alpha-site')]) });
-  const b = run('ci-red', { github: github([repo('alpha-site', { pushedAt: iso(NOW - D) })]) });
+  const b = run('ci-red', { github: github([repo('alpha-site', commitAt(NOW - D))]) });
   assert.notEqual(a.key, b.key);
-  const many = run('ci-red', { github: github([repo('alpha-site', { pushedAt: iso(NOW - 5 * D) }), repo('beta-site', { pushedAt: iso(NOW - D) }), repo('gamma-site'), repo('delta-site', { ci: null })]) });
-  assert.equal(many.text, 'CI is failing on beta-site and 2 more repos');
+  const many = run('ci-red', { github: github([repo('alpha-site', commitAt(NOW - 5 * D)), repo('beta-site', commitAt(NOW - D)), repo('gamma-site'), repo('delta-site', { ci: null })]) });
+  assert.equal(many.text, "The default branch's checks are failing on beta-site and 2 more repos");
   assert.equal(many.others, 2);
 });
 test('ci-red: exactly 14 days is still recent; just over is not', () => {
-  assert.ok(run('ci-red', { github: github([repo('a', { pushedAt: iso(NOW - 14 * D) })]) }));
-  assert.equal(run('ci-red', { github: github([repo('a', { pushedAt: iso(NOW - 14 * D - 1000) })]) }), null);
+  assert.ok(run('ci-red', { github: github([repo('a', commitAt(NOW - 14 * D))]) }));
+  assert.equal(run('ci-red', { github: github([repo('a', commitAt(NOW - 14 * D - 1000))]) }), null);
 });
 
 // ---- review-waiting --------------------------------------------------------------------------------------------------
@@ -81,6 +93,9 @@ test('review-waiting: drafts are excluded, the count is in the text, titles neve
   assert.equal(run('review-waiting', { github: github([], { waiting: [w(1)] }) }).text, 'A pull request is waiting on you');
   assert.equal(run('review-waiting', { github: github([], { waiting: [w(1, { draft: true })] }) }), null);
   assert.equal(run('review-waiting', { github: github([], { waiting: [] }) }), null);
+  // bots, and anything that is not a review request, never count; an older sidecar entry with no kind or authorBot still does
+  assert.equal(run('review-waiting', { github: github([], { waiting: [w(1, { authorBot: true }), w(2, { kind: 'assigned' }), w(3, { kind: 'on-your-repo' })] }) }), null);
+  assert.equal(run('review-waiting', { github: github([], { waiting: [w(1, { kind: 'review', authorBot: false }), w(2, { authorBot: true })] }) }).text, 'A pull request is waiting on you');
 });
 
 // ---- reboot-pending --------------------------------------------------------------------------------------------------
@@ -93,6 +108,17 @@ test('reboot-pending: true fires once per scanned day; false and absent are sile
   assert.equal(run('reboot-pending', { pcDetail: { scannedAt: '2026-11-07T09:00:00Z' } }), null);
   assert.equal(run('reboot-pending', {}), null);
   assert.equal(run('reboot-pending', { pcDetail: { scannedAt: iso(NOW - 80 * H), rebootPending: true } }), null);   // stale
+});
+
+test('reboot-pending: a newer live reading that says no restart is pending, or an uptime shorter than the time since the scan, clears the row', () => {
+  const pcDetail = { scannedAt: iso(NOW - 3 * H), rebootPending: true };
+  const live = (o) => [{ at: iso(NOW - 10 * 60e3), availMB: 4000, ...o }];
+  assert.ok(run('reboot-pending', { pcDetail, machineLive: live({ rebootPending: true, uptimeHrs: 50 }) }), 'still pending: the row stays');
+  assert.equal(run('reboot-pending', { pcDetail, machineLive: live({ rebootPending: false }) }), null, 'the live probe says restarted');
+  assert.equal(run('reboot-pending', { pcDetail, machineLive: live({ rebootPending: null, uptimeHrs: 1 }) }), null, 'up for 1 h but scanned 3 h ago: restarted since');
+  assert.ok(run('reboot-pending', { pcDetail, machineLive: live({ rebootPending: null, uptimeHrs: 20 }) }), 'longer uptime than the scan age: no proof of a restart');
+  assert.ok(run('reboot-pending', { pcDetail, machineLive: [{ at: iso(NOW - 8 * H), availMB: 1, rebootPending: false }] }), 'a reading over 6 h old is ignored');
+  assert.ok(run('reboot-pending', { pcDetail }), 'no live input at all: the scan decides');
 });
 
 // ---- money-empty -----------------------------------------------------------------------------------------------------

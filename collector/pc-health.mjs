@@ -9,7 +9,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { build, historySample, HIST_MAX, HOG_TTL_MS } from './lib/pc-health.mjs';
+import { build, historySample, normalizeHistory, HIST_MAX, HOG_TTL_MS } from './lib/pc-health.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const DATA = path.join(__dirname, '..', 'data');
@@ -23,7 +23,7 @@ const writeAtomic = (f, data) => { const tmp = f + '.tmp'; fs.writeFileSync(tmp,
 function gather(skipHogs) {
   const ps = spawnSync('powershell.exe',
     ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', path.join(__dirname, 'pc-health.ps1')],
-    { encoding: 'utf8', windowsHide: true, timeout: skipHogs ? 60000 : 120000, maxBuffer: 8 * 1024 * 1024,
+    { encoding: 'utf8', windowsHide: true, timeout: skipHogs ? 60000 : 150000, maxBuffer: 8 * 1024 * 1024,
       env: { ...process.env, ...(skipHogs ? { HQ_PC_SKIP_HOGS: '1' } : {}) } });
   if (ps.status !== 0 || !ps.stdout) throw new Error('pc-health.ps1 failed: ' + (ps.stderr || 'no output').slice(0, 300));
   return JSON.parse(ps.stdout.trim());
@@ -31,16 +31,17 @@ function gather(skipHogs) {
 
 function main() {
   const nowMs = Date.now();
-  const day = new Date(nowMs).toISOString().slice(0, 10);
   const hogCache = readJson(HOGS, null);
   const hogsFresh = hogCache && Date.parse(hogCache.at) > nowMs - HOG_TTL_MS;
   const m = gather(!!hogsFresh);
-  const hist = readJson(HIST, []);
-  const report = build(m, { day, hist: Array.isArray(hist) ? hist : [], hogCache, nowMs, home: os.homedir(), systemDrive: process.env.SystemDrive || 'C:' });
+  // one local clock: date and time from the same zone, offset recorded (CONTRACT: batch 12 dish 4); history sorted, one row per run
+  const tzOffsetMin = -new Date(nowMs).getTimezoneOffset();
+  const hist = normalizeHistory(readJson(HIST, []));
+  const report = build(m, { hist, hogCache, nowMs, tzOffsetMin, home: os.homedir(), systemDrive: process.env.SystemDrive || 'C:' });
 
   fs.mkdirSync(DATA, { recursive: true });
   if (report.detail.hogs && report.detail.hogs.fresh) writeAtomic(HOGS, JSON.stringify({ at: report.detail.hogs.at, partial: report.detail.hogs.partial, items: report.detail.hogs.items }));
-  const trimmed = [...(Array.isArray(hist) ? hist : []), historySample(report, m)].slice(-HIST_MAX);
+  const trimmed = normalizeHistory([...hist, historySample(report, m)]).slice(-HIST_MAX);
   writeAtomic(HIST, JSON.stringify(trimmed));
   writeAtomic(OUT, JSON.stringify(report, null, 2));
   const sick = report.organs.filter((o) => o.status === 'blood').length;

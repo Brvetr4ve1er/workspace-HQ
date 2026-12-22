@@ -78,8 +78,12 @@ export function toProject(p) {
     discovered: ['owner', 'no-remote', 'adopted'].includes(p.discovered) ? p.discovered : null,
     stack: arr(p.stack).map(String),
     dirty: hasGit ? num(g.dirty) : null, ahead: num(g.ahead), behind: num(g.behind),
+    unpushedAll: Number.isFinite(g.unpushed_commits) ? (g.unpushed ? g.unpushed_commits : 0) : null,   // batch 12: commits on any local branch no remote holds (null = old scan)
+    aheadOfCanonical: Number.isFinite(g.commits_ahead_of_canonical) ? g.commits_ahead_of_canonical : null,
+    fetchedAt: typeof g.fetched_at === 'string' ? g.fetched_at : null,
+    editedDays: typeof act.days_since_modified === 'number' ? act.days_since_modified : null,
     secrets: num(rs.secrets_found), secretWhere: secretFlag ? String(secretFlag.location || secretFlag.detail || '') : '',
-    hasGit, commits: num(g.commits), branch: hasGit ? String(g.branch || '—') : '—', canonical: String(p.canonical_branch || 'main'),
+    hasGit, commits: num(g.commits), branch: hasGit ? String(g.branch || '—') : '—', canonical: String(p.canonical_branch || g.branch || 'main'),
     remote: g.has_remote ? String(g.remote || 'origin') : 'none',
     lastCommit: g.last_commit_subject ? String(g.last_commit_subject) : null,
     tests: t.present ? (num(t.count) ? num(t.count) + ' test file' + (num(t.count) === 1 ? '' : 's') + ' (not run)' : 'present (not run)') : 'none',
@@ -321,7 +325,8 @@ export function machine(pcHealth) {
     const f = obj(arr(o.fixes)[0]);
     return { id: 'organ-' + o.id, sev: o.status === 'blood' ? 'red' : 'orange', title: String(o.diagnosis || o.label), why: String(o.teaching || ''), fix: String(f.title || 'No automatic fix'), cmd: String(f.command || ''), safe: f.danger === 'safe' };
   });
-  return { VITALS, ISSUES, scannedAt: ph.scanned_at || null, host: obj(ph.host), DETAIL: machineDetail(ph) };
+  // RAW: the report itself, for System › Machine's lead rows (live/machine-view.mjs), which read kind, detail.startup, detail.gpuPeak and the like
+  return { VITALS, ISSUES, scannedAt: ph.scanned_at || null, host: obj(ph.host), DETAIL: machineDetail(ph), RAW: ph };
 }
 
 // System › Machine panels from the pc-health `detail` + `trends` blocks (collector/lib/pc-health.mjs).
@@ -338,7 +343,7 @@ export function machineDetail(pcHealth) {
     .map((p) => ({ name: String(p.name), val: p.pct + '%', sub: 'of the whole CPU', n: p.pct })), 'n');
   const hog = obj(d.hogs);
   const disk = bars(arr(hog.items).map(obj).filter((h) => h.path && fnum(h.gb) != null)
-    .map((h) => ({ name: String(h.label || h.path), path: String(h.path), val: h.gb + ' GB', n: h.gb })), 'n');
+    .map((h) => ({ name: String(h.label || h.path) + (h.fixed === true ? ' (whole folder)' : ''), path: String(h.path), val: h.gb + ' GB', n: h.gb })), 'n');
   const gpus = arr(d.gpus).map(obj).filter((g) => g.name).map((g, i) => ({
     name: String(g.name), val: fnum(g.vramGB) != null ? g.vramGB + ' GB' : '—',
     sub: ['VRAM' + (g.vramSource === 'wmi' ? ' (Windows’ 4 GB-capped figure)' : ''), g.driverDate ? 'driver ' + g.driverDate + (fnum(g.driverDays) != null ? ' · ' + g.driverDays + ' days old' : '') : ''].filter(Boolean).join(' · '),
@@ -616,6 +621,7 @@ export function liveTurns(turns, convId, thread) {
 const GH_CI = {
   success: { label: 'CI passing', tone: 'var(--green)' }, failure: { label: 'CI failing', tone: 'var(--red)' },
   error: { label: 'CI error', tone: 'var(--red)' }, pending: { label: 'CI running', tone: 'var(--blue)' },
+  broken: { label: 'Broken workflow', tone: 'var(--red)' }, cancelled: { label: 'CI cancelled', tone: 'var(--faint)' },
 };
 const GH_KIND = { review: 'review requested', assigned: 'assigned to you', 'on-your-repo': 'on your repo', mine: 'yours' };
 const ghStr = (v) => (typeof v === 'string' ? v : '');
@@ -630,10 +636,14 @@ export function github(raw, now = Date.now()) {
       who: ghStr(p.author), when: ghWhen(p.updatedAt, now), draft: !!p.draft, ci: c ? c.label : '', ciTone: c ? c.tone : 'var(--faint)' };
   };
   const repos = arr(g.repos).filter((r) => r && typeof r === 'object' && ghStr(r.url)).map((r) => {
-    const c = GH_CI[r.ci] || null, local = ghStr(r.local);
+    const c = GH_CI[r.ci] || null, local = ghStr(r.local), cs = obj(r.ciChecks);
+    // what the label says beyond the word: the failed checks by name, or that only a deploy bot reported (never a green tick)
+    const failedNames = arr(cs.failedNames).map(ghStr).filter(Boolean);
+    const ciLabel = c ? c.label + (r.ci === 'failure' && failedNames.length ? ' · ' + failedNames.slice(0, 2).join(', ') + (failedNames.length > 2 ? ' +' + (failedNames.length - 2) : '') : '')
+      : r.ciSource === 'deploy-only' ? 'No CI (deploys only)' : 'no CI';
     return { name: ghStr(r.name) || ghStr(r.full), full: ghStr(r.full), url: ghStr(r.url), desc: ghStr(r.desc), lang: ghStr(r.lang),
       private: !!r.private, archived: !!r.archived, fork: !!r.fork, stars: ghNum(r.stars), prs: ghNum(r.openPrs), issues: ghNum(r.openIssues),
-      ci: c ? c.label : 'no CI', ciTone: c ? c.tone : 'var(--faint)', ciBad: r.ci === 'failure' || r.ci === 'error',
+      ci: ciLabel, ciTone: c ? c.tone : 'var(--faint)', ciBad: r.ci === 'failure' || r.ci === 'error' || r.ci === 'broken',
       pushed: ghWhen(r.pushedAt, now), commit: ghStr(obj(r.lastCommit).title), local, cloned: !!local };
   });
   const t = obj(g.totals);
@@ -642,7 +652,7 @@ export function github(raw, now = Date.now()) {
     stale: !!g.stale, staleReason: ghStr(g.staleReason), partial: !!g.partial,
     totals: { repos: ghNum(t.repos) || repos.length, private: ghNum(t.private), archived: ghNum(t.archived), stars: ghNum(t.stars),
       openPrs: ghNum(t.openPrs), openIssues: ghNum(t.openIssues), ciFailing: ghNum(t.ciFailing), cloned: ghNum(t.cloned),
-      waiting: Number.isInteger(t.waiting) ? t.waiting : null },
+      waiting: Number.isInteger(t.waiting) ? t.waiting : null, botPrs: ghNum(t.botPrs), otherPrs: ghNum(t.otherPrs), staleDrafts: ghNum(t.staleDrafts), ciBroken: ghNum(t.ciBroken) },
     repos,
     waiting: arr(g.waiting).filter((p) => p && typeof p === 'object' && ghStr(p.url)).map(pr),
     mine: arr(g.mine).filter((p) => p && typeof p === 'object' && ghStr(p.url)).map(pr),

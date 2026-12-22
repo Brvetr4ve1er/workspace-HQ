@@ -1,5 +1,6 @@
 // Project page render values ("pg") and its journal composer.
 import { FX, normText } from '../logic/shared.js';
+import { aheadBehindText, gitTruthRows } from '../logic/git-truth.mjs';
 import { gapsOf } from '../live/adapter.mjs';
 import { workspaceVals } from './launcher.js';   // batch 9: Open workspace beside Resume (pg.workspace)
 import { hashShown, startAnswer, REFUSED_TEXT, NOT_ALLOWED_TEXT, BUSY_TEXT, ALLOW_NOTE } from '../logic/dev-allow.mjs';
@@ -102,7 +103,7 @@ function projectPage(p, { off, live, tasks, cantWrite, tabStyle, actText, viewed
   // every risk flag (type · detail · location): the security review's, then git hygiene's
   const flags = (p.riskFlags || []).map((f) => [words(f.type), (f.detail || '—') + (f.location ? ' · ' + f.location : ''), FLAG_COLOR[f.severity] || 'var(--text)']);
   const rowsD = {
-    git: [['Repository', p.hasGit ? 'yes · ' + p.commits + ' commits' : 'none', p.hasGit ? 'var(--text)' : 'var(--red)'], ['Remote', p.remote, p.remote === 'none' ? 'var(--orange)' : 'var(--text)'], ['Branch', p.branch + (p.hasGit && p.branch !== p.canonical ? ' (canonical: ' + p.canonical + ')' : ''), p.branch !== p.canonical && p.hasGit ? 'var(--orange)' : 'var(--text)'], ['Uncommitted', p.dirty == null ? 'unknown' : String(p.dirty), p.dirty ? 'var(--orange)' : 'var(--green)'], ['Ahead / behind', p.ahead + ' / ' + p.behind, p.ahead ? 'var(--orange)' : 'var(--text)'], ['Last commit', p.lastCommit ? p.lastCommit + (p.lastDays != null ? ' · ' + p.lastDays + 'd ago' : '') : '—', 'var(--text)'],
+    git: [['Repository', p.hasGit ? 'yes · ' + p.commits + ' commits' : 'none', p.hasGit ? 'var(--text)' : 'var(--red)'], ['Remote', p.remote, p.remote === 'none' ? 'var(--orange)' : 'var(--text)'], ['Branch', p.branch + (p.hasGit && p.branch !== p.canonical ? ' (canonical: ' + p.canonical + ')' : ''), p.branch !== p.canonical && p.hasGit ? 'var(--orange)' : 'var(--text)'], ['Uncommitted', p.dirty == null ? 'unknown' : String(p.dirty), p.dirty ? 'var(--orange)' : 'var(--green)'], ['Ahead / behind', aheadBehindText(p, live ? Date.now() : null), p.ahead ? 'var(--orange)' : 'var(--text)'], ...gitTruthRows(p, live ? Date.now() : null), ['Last commit', p.lastCommit ? p.lastCommit + (p.lastDays != null ? ' · ' + p.lastDays + 'd ago' : '') : '—', 'var(--text)'],
       ['Git risk', p.gitRisk ? p.gitRisk + ' · from scan rules' : 'not rated in this snapshot', RISK_COLOR[p.gitRisk] || 'var(--muted)']],
     security: [['Likely secrets', String(p.secrets), p.secrets ? 'var(--red)' : 'var(--green)', true], ['Where', p.secretWhere || '—', 'var(--text)'], ['Matcher', 'regex · over-matches, check each hit', 'var(--faint)']]
       .concat(flags.length ? flags.concat([['Flags', 'security flags: AI review at scan time, unverified · git flags: scan rules', 'var(--faint)']]) : [['Flags', 'none in this snapshot', 'var(--muted)']]),

@@ -3,7 +3,7 @@
 //   node --test dashboard/brief-core.test.mjs
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { computeBrief, shouldToast, RULES, SEV_RANK } from './brief-core.mjs';
+import { computeBrief, shouldToast, RULES, SEV_RANK, STANDING_EXEMPT } from './brief-core.mjs';
 
 const NOW = new Date('2026-11-05T10:00:00Z');
 const H = 3600e3, D = 24 * H;
@@ -18,7 +18,7 @@ const run = (inputs, dismissed = []) => computeBrief(inputs, { now: NOW, dismiss
 // the senses' sources (brief-sources.js shapes), all fresh unless overridden
 const fresh = () => iso(3 * H);
 const vercelWith = (state) => ({ state: 'ok', at: fresh(), partial: false, projects: [{ name: 'alpha-site', prod: { state, at: iso(H) }, deploys: [] }] });
-const repoOf = (o = {}) => ({ full: 'owner/alpha-site', name: 'alpha-site', ci: 'failure', archived: false, fork: false, pushedAt: iso(2 * D), ...o });
+const repoOf = (o = {}) => ({ full: 'owner/alpha-site', name: 'alpha-site', ci: 'failure', archived: false, fork: false, pushedAt: iso(2 * D), lastCommit: { at: iso(2 * D), title: 'placeholder' }, ...o });
 const githubWith = (o = {}) => ({ state: 'ok', at: fresh(), partial: false, repos: [], waiting: [], ...o });
 const withSenses = (o, extra) => ({ ...base(o), ...extra });
 const rules = (b) => b.items.map((i) => i.rule);
@@ -64,6 +64,7 @@ test('each rule fires on its condition, with its severity and action', () => {
   put('money-empty', ['passwords-reused', 'low', { kind: 'go', tab: 'security', sub: 'health' }, sec({ counts: { reused: 2 } })]);
   put('passwords-reused', ['footprint-stale', 'low', { kind: 'go', tab: 'security' }, sec({ refreshedAt: iso(40 * D) })]);
   put('footprint-stale', ['email-2fa-first', 'low', { kind: 'go', tab: 'security', sub: 'setup' }, sec({ walkthroughStarted: true, email2faDone: false })]);
+  put('scan-stale', ['scan-unfinished', 'med', { kind: 'scan' }, withSenses({}, { lastRun: { v: 1, by: 'nightly', startedAt: iso(3 * H), updatedAt: iso(3 * H), endedAt: iso(2 * H), state: 'failed', end: true, steps: [{ name: 'step', status: 'failed' }] } })]);
   assert.deepEqual(cases.map((c) => c[0]), RULES, 'one case per rule, in rule order');
   for (const [rule, severity, action, inputs] of cases) {
     const b = run(inputs);
@@ -380,4 +381,73 @@ test('batch 8: the subject is never read out of the key and is cut to 120 charac
   const b = run(base({ scan: { projects: [proj(long, { dirty: 12 })] } }));
   assert.equal(b.items[0].subject.length, 120);
   assert.ok(b.items[0].key.includes(long), 'the key itself is unchanged');
+});
+
+test('batch 12: the secrets row counts files from the filtered count only, says "25+" when capped, and never fires on test-only hits', () => {
+  const textOf = (risk) => { const b = run(base({ scan: { projects: [proj('a', {}, risk)] } })); return b.items.find((i) => i.rule === 'secrets'); };
+  assert.equal(textOf({ secrets_found: 3 }).text, 'Project A has 3 files with secrets in plain sight');
+  assert.equal(textOf({ secrets_found: 1 }).text, 'Project A has 1 file with secrets in plain sight');
+  assert.equal(textOf({ secrets_found: 25, secret_files_capped: true }).text, 'Project A has 25+ files with secrets in plain sight');
+  assert.equal(textOf({ secrets_found: 3 }).key, 'secrets:a:3', 'the key is unchanged, so first-seen and dismissals carry over');
+  assert.equal(textOf({ secrets_found: 0, secrets_in_tests: 40 }), undefined, 'test-only hits raise no row');
+  assert.ok(STANDING_EXEMPT.includes('secrets'), 'still standing-exempt');
+});
+
+test('batch 12 dish 2: the unpushed row counts commits on every local branch, and only when a remote holds none of them', () => {
+  const unp = (git) => run(base({ scan: { projects: [proj('a', git)] } })).items.find((i) => i.rule === 'unpushed');
+  const other = unp({ ahead: 0, unpushed: true, unpushed_commits: 6 });
+  assert.ok(other, 'six commits on another branch raise it although the current branch is in step');
+  assert.match(other.text, /6 commits not pushed/);
+  assert.equal(other.key, 'unpushed:a:6');
+  assert.equal(unp({ ahead: 0, unpushed: false, unpushed_commits: 9 }), undefined, 'no remote: the no-remote flag says it, not this row');
+  assert.match(unp({ ahead: 3, unpushed: false }).text, /3 commits not pushed/, 'an older scan still reads ahead');
+});
+
+// ---- batch 12 dish 4: memory says blood only when two samples agree; the restart organ is the reboot-pending rule's ----
+const ramOrgan = (status) => ({ id: 'ram', label: 'Memory', status, diagnosis: '0.7 GB available of 15 GB' });
+const liveAt = (msAgo, o = {}) => ({ at: iso(msAgo), availMB: 600, commitPct: 70, ...o });
+const withLive = (organs, machineLive, scanMsAgo = 15 * 60e3) => ({ ...base({ pc: { scanned_at: iso(scanMsAgo), organs } }), machineLive });
+
+test('memory blood needs two samples: the scan alone is only an ember', () => {
+  const alone = run(withLive([ramOrgan('blood')], []));
+  assert.deepEqual(rules(alone), ['pc-ember']);
+  assert.equal(alone.items[0].severity, 'med');
+  const missing = run(base({ pc: { scanned_at: iso(H), organs: [ramOrgan('blood')] } }));   // no machineLive input at all (an older caller)
+  assert.deepEqual(rules(missing), ['pc-ember']);
+});
+
+test('memory blood fires when a live reading agrees with the scan, or two live readings agree', () => {
+  const agree = run(withLive([ramOrgan('blood')], [liveAt(10 * 60e3)]));
+  assert.deepEqual(rules(agree), ['pc-blood']);
+  assert.equal(agree.items[0].severity, 'high');
+  // the live reading is fine now: the moment passed, so no blood
+  assert.deepEqual(rules(run(withLive([ramOrgan('blood')], [liveAt(10 * 60e3, { availMB: 5000 })]))), ['pc-ember']);
+  // two live readings agree even when the scan's own sample was calm
+  const two = run(withLive([ramOrgan('grace')], [liveAt(5 * 60e3), liveAt(20 * 60e3, { availMB: 800 })]));
+  assert.deepEqual(rules(two), ['pc-blood']);
+  assert.match(two.items[0].text, /two live readings agree/);
+  // one live critical reading with a calm scan is nothing
+  assert.deepEqual(rules(run(withLive([ramOrgan('grace')], [liveAt(5 * 60e3)]))), []);
+  // commit charge over 90 counts as critical too
+  assert.deepEqual(rules(run(withLive([ramOrgan('blood')], [liveAt(5 * 60e3, { availMB: 4000, commitPct: 93 })]))), ['pc-blood']);
+});
+
+test('a live reading taken hours from the scan does not back the scan; two live readings still do', () => {
+  // scan 5 h ago, one critical live reading 10 min ago: 4 h 50 min apart, so no blood
+  assert.deepEqual(rules(run(withLive([ramOrgan('blood')], [liveAt(10 * 60e3)], 5 * H))), ['pc-ember']);
+  // within 30 minutes of the scan (the reading came a little later): blood
+  assert.deepEqual(rules(run(withLive([ramOrgan('blood')], [liveAt(10 * 60e3)], 35 * 60e3))), ['pc-blood']);
+  // two live readings do not need the scan at all
+  assert.deepEqual(rules(run(withLive([ramOrgan('blood')], [liveAt(10 * 60e3), liveAt(40 * 60e3)], 5 * H))), ['pc-blood']);
+});
+
+test('a live reading older than six hours is not a second sample', () => {
+  assert.deepEqual(rules(run(withLive([ramOrgan('blood')], [liveAt(7 * H)]))), ['pc-ember']);
+  assert.deepEqual(rules(run(withLive([ramOrgan('grace')], [liveAt(5 * 60e3), liveAt(7 * H)]))), []);
+});
+
+test('other organs keep their own status, and the restart organ never doubles the reboot-pending row', () => {
+  const b = run(withLive([{ id: 'disk', label: 'Storage', status: 'blood', diagnosis: 'C: is 98% full' }, { id: 'restart', label: 'Restart', status: 'ember', diagnosis: 'A restart is pending' }], []));
+  assert.deepEqual(rules(b), ['pc-blood']);
+  assert.equal(b.items[0].key, 'pc-blood:disk');
 });

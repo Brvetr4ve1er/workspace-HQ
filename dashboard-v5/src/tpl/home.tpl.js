@@ -78,7 +78,7 @@ ${sessionsStrip}${today}            <div style="display:flex;flex-wrap:wrap;gap:
                 <section aria-label="Portfolio">
                   <div style="display:flex;align-items:baseline;gap:12px;flex-wrap:wrap;margin-bottom:14px">
                     <h2 style="margin:0;font-weight:600;font-size:13px;color:var(--accent-text);letter-spacing:.02em;white-space:nowrap"><span style="color:var(--faint);font-weight:400">╭─ </span>Portfolio<span style="color:var(--faint);font-weight:400"> ─╮</span></h2>
-                    <span style="font-size:13px;color:var(--muted)">worst first · {{ home.kpiLine }} · ~{{ home.avg }}% avg <span style="font-size:12px;color:var(--faint);border:1px dotted var(--faint);padding:0 4px">est.</span></span>
+                    <span style="font-size:13px;color:var(--muted)">worst first · {{ home.kpiLine }}</span>
                     <span style="flex:1"></span>
                     <button onClick="{{ goProjects }}" style="background:none;border:0;color:var(--link);font-size:13px;cursor:pointer" style-hover="color:var(--link-hover)">All projects ▸</button>
                   </div>

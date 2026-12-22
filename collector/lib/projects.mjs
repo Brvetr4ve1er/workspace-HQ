@@ -44,8 +44,9 @@ export function buildSideQuests(rp, en) {
   // --- urgent / risk (act soon) ---
   if ((sec.secret_count || 0) > 0) {
     const pats = [...new Set((sec.secrets || []).map((x) => x.pattern))].join(', ');
-    push(mk('risk', 'secrets', `Rotate ${sec.secret_count} exposed secret${sec.secret_count > 1 ? 's' : ''}`,
-      `Scanner hit ${pats || 'credential-like strings'}. Rotate keys, purge from history, move to env.`,
+    const nFiles = `${sec.secret_count}${sec.secret_files_capped ? '+' : ''}`;
+    push(mk('risk', 'secrets', `Rotate the keys in ${nFiles} file${sec.secret_count > 1 || sec.secret_files_capped ? 's' : ''}`,
+      `Scanner hit ${pats || 'credential-like strings'} in tracked source (not tests). Rotate keys, purge from history, move to env.`,
       { severity: 'high', effort: 'M', impact: 'high' }));
   }
   if (g.dirty > 20) push(mk('urgent', 'dirty', `Commit the working tree (${g.dirty} files)`,
@@ -103,8 +104,9 @@ export function buildProject(rp, { prevProj, enrichProj, config }) {
   const ps = config.project_score;
   const carried = prevProj.get(rp.id);
   const g = rp.git;
-  const { risk, flags } = gitRisk(g);
-  const on_canonical = g.branch === rp.canonical_branch;
+  const { risk, flags } = gitRisk(g, rp.activity);
+  // flagged only when a DIFFERENT default branch really exists (the collector measures it; null = unknown)
+  const on_canonical = !rp.canonical_branch || g.branch === rp.canonical_branch;
   if (!on_canonical && g.has_git) flags.push('non-canonical-branch');
 
   // soft fields: enrichment.json wins, else carry from previous scan, else default
@@ -149,13 +151,13 @@ export function buildProject(rp, { prevProj, enrichProj, config }) {
     level: lv.level, xp: Math.max(0, score), xp_delta: 0, xp_breakdown: breakdown,
     activity: {
       state: rp.activity.state, last_commit: rp.activity.last_commit,
-      days_since_commit: rp.activity.days_since_commit, commit_cadence_7d: carried?.activity?.commit_cadence_7d ?? null,
+      days_since_commit: rp.activity.days_since_commit, days_since_modified: rp.activity.days_since_modified ?? null, commit_cadence_7d: carried?.activity?.commit_cadence_7d ?? null,
     },
     metrics: {
       code_health: { build, build_note: buildNote, tests, todo_fixme: rp.code.todo_fixme, files: rp.code.files, loc: rp.code.loc, loc_delta: carried?.metrics?.code_health?.loc != null ? rp.code.loc - carried.metrics.code_health.loc : null, recent_files: rp.code.recent_files || [] },
-      git_safety: { has_git: g.has_git, has_remote: g.has_remote, remote: g.remote, branch: g.branch, commits: g.commits, dirty: g.dirty, ahead: g.ahead, behind: g.behind, unpushed: g.unpushed, risk, flags, last_commit_subject: g.last_commit_subject || null },
+      git_safety: { has_git: g.has_git, has_remote: g.has_remote, remote: g.remote, branch: g.branch, commits: g.commits, dirty: g.dirty, ahead: g.ahead, behind: g.behind, unpushed: g.unpushed, ...(Number.isFinite(g.unpushed_commits) ? { unpushed_commits: g.unpushed_commits } : {}), ...(g.commits_ahead_of_canonical !== undefined ? { commits_ahead_of_canonical: g.commits_ahead_of_canonical } : {}), ...(g.fetched_at !== undefined ? { fetched_at: g.fetched_at } : {}), ...(g.measured_in_nested_repo ? { measured_in_nested_repo: true } : {}), risk, flags, last_commit_subject: g.last_commit_subject || null },
       activity: { state: rp.activity.state, last_modified: rp.activity.last_modified },
-      risk_security: { score: rp.security.secret_count > 0 ? 'medium' : riskSecPrev.score, secrets_found: rp.security.secret_count, stale_deps: riskSecPrev.stale_deps ?? false, flags: riskFlags },
+      risk_security: { score: rp.security.secret_count > 0 ? 'medium' : riskSecPrev.score, secrets_found: rp.security.secret_count, secret_files_capped: rp.security.secret_files_capped === true, secrets_in_tests: rp.security.secrets_in_tests || 0, stale_deps: riskSecPrev.stale_deps ?? false, flags: riskFlags },
     },
     signals: sig,
     disk: rp.disk || { reclaimable_bytes: 0, fat_dirs: [] },

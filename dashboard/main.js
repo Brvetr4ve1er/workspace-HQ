@@ -49,6 +49,7 @@ const DAILY_DIR = path.join(VAULT, '10_Daily');
 // the data watcher must tell the app's own latest.json writes (refresh runner,
 // runScan, do-commit rescan) from the scheduled scan's (data-refresh.js)
 const selfWrite = dataRefreshMod.selfWriteMarker(path.join(DATA, 'latest.json'));
+let windowShownAt = 0;   // ms of the main window's last page load (or of data it was handed): the watcher reloads for a sidecar written after it
 // Allow-list of regenerable dirs the reclaim action may delete (npm install / rebuild restores them).
 const RECLAIMABLE_DIRS = new Set(['node_modules', '.next', '.nuxt', 'dist', 'build', 'out', '.output', 'target', '.venv', 'venv', '__pycache__', '.cache', '.parcel-cache', 'coverage', '.turbo']);
 const START_HIDDEN = process.argv.includes('--hidden') || process.argv.includes('--start-minimized');
@@ -156,6 +157,7 @@ function createWindow(show = true) {
   if (uiSwitch.isLegacy(uiv)) { console.log(`[ui] renderer ${uiv} was removed 2026-10-28 — loading v5`); appLog.event('ui-legacy-removed', { asked: uiv }); }
   else win.setBackgroundColor('#0d0d0f');   // v5's page colour, so the pre-paint frame doesn't flash
   win.loadFile(uiSwitch.rendererPage(SCAN_DIR, uiv));
+  win.webContents.on('did-finish-load', () => { windowShownAt = Date.now(); });
   require('./main-window-guard').pin(win, uiSwitch.rendererPage(SCAN_DIR, uiv));   // the window never leaves its page (the gate then accepts only that page)
   // Close-to-tray: keep the app (and tray) alive when the user closes the window,
   // unless they explicitly quit. The dead app.isQuitting flag now drives this.
@@ -327,19 +329,20 @@ function runScan() {
   // v5 clean pass: one pipeline at a time, and the scan state (hq:live-state /
   // hq:scan-status) is settled exactly once per child, BEFORE the reload, so a
   // reloaded window sees 'done'/'failed' instead of a scan that never ends.
+  // -Force: a press of Scan (or a follow-up the owner asked for) is deliberate, so the pipeline's 3-minute gap after a finished run must not turn it into a silent no-op that still reloads the window.
   if (!refreshLock.take('app')) return false;   // a raw pass started from a Claude session is still running (assistant rulebook)
   if (!liveState.scanBegin()) { refreshLock.release('app'); return false; }
   let settled = false;
   const end = (code, err) => { if (settled) return; settled = true; refreshLock.release('app'); try { liveState.scanEnd(code, err); } catch (e) { console.error('scanEnd failed:', e); } };
   if (win) win.setTitle('WorkspaceHQ — scanning…');
   let ps;
-  try { ps = spawn('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', PIPELINE], { windowsHide: true }); }
+  try { ps = spawn('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', PIPELINE, '-Force'], { windowsHide: true }); }
   catch (err) { end(-1, err); if (win && !win.isDestroyed()) win.setTitle('WorkspaceHQ'); return false; }
   ps.on('error', (err) => { end(-1, err); if (win && !win.isDestroyed()) win.setTitle('WorkspaceHQ'); try { dialog.showErrorBox('Scan failed to start', String(err.message || err)); } catch {} });
   ps.on('close', (code) => {
     end(code);
     if (win) win.setTitle('WorkspaceHQ');
-    if (code === 0) { selfWrite.note(); rebuildData(); if (win) win.reload(); updateTray(); }   // note first: the data watcher must not echo this scan's own latest.json
+    if (code === 0) { selfWrite.note(); rebuildData(); windowShownAt = Date.now(); if (win) win.reload(); updateTray(); }   // note first: the data watcher must not echo this scan's own latest.json
     else if (win) dialog.showErrorBox('Scan failed', `Pipeline exited ${code}. See workspace hq/logs.`);
   });
   return true;
@@ -635,7 +638,7 @@ ipcMain.handle('hq:do-commit', (_e, projPath, message) => {
     const end = (code, err) => { if (settled) return; settled = true; refreshLock.release('app'); try { liveState.scanEnd(code, err); } catch (e) { console.error('scanEnd failed:', e); } };
     runNodeAsync(path.join(COLLECTOR, 'collector.mjs'))
       .then(() => runNodeAsync(path.join(COLLECTOR, 'assemble.mjs'), ['--date', s.scan.id]))
-      .then(() => { end(0); selfWrite.note(); rebuildData(); if (win && !win.isDestroyed()) win.reload(); })   // note first: the watcher must not echo this rescan's latest.json
+      .then(() => { end(0); selfWrite.note(); rebuildData(); windowShownAt = Date.now(); if (win && !win.isDestroyed()) win.reload(); })   // note first: the watcher must not echo this rescan's latest.json
       .catch((err) => { end(Number.isInteger(err && err.exitCode) ? err.exitCode : -1, err); console.error('[do-commit] rescan failed:', err && err.message); });
   }
   return { ok: true };
@@ -1186,6 +1189,8 @@ if (!app.requestSingleInstanceLock()) {
       latestWatch = dataRefreshMod.createLatestWatcher({
         isScanRunning: () => liveState.snapshot().scan.state === 'running',
         marker: selfWrite,
+        extraFiles: ['github.json', 'pc-health.json', 'weekly-recap.json'],   // batch 12: the pipeline writes these around latest.json; the window shows them without a restart
+        changedSinceShown: (f) => { try { return fs.statSync(path.join(DATA, f)).mtimeMs > windowShownAt; } catch { return false; } },
         onExternal: () => { rebuildData(); if (win && !win.isDestroyed()) win.reload(); updateTray(); },
       });
       watcher = fs.watch(DATA, (_evt, file) => latestWatch.onEvent(file));
@@ -1211,7 +1216,7 @@ if (!app.requestSingleInstanceLock()) {
     const claudeChatEngine = require('./claude-chat').init({ ipcMain, send: castSend, app, hub: claudeHub, getProjects: studioProjects, appLog });   // Claude Hub H3 in-app chat (spec 2026-10-13 §8)
     require('./vault-open').init({ ipcMain, app, shell, dataDir: DATA, docsRoot: DOCS_ROOT, log: (s) => console.log(s) });   // Life › Notes: Open in Obsidian / Search for a scanned, Obsidian-registered vault (hq:vault-open)
     require('./pc-health-open').init({ ipcMain, shell, dataDir: DATA });   // System › Machine: Open in Explorer for a folder in the current disk breakdown (hq:pc-open-folder)
-    require('./github-view').init({ ipcMain, shell, dataDir: DATA, collectorDir: COLLECTOR, runNode: runNodeAsync, rebuild: rebuildData });
+    require('./github-view').init({ ipcMain, shell, dataDir: DATA, collectorDir: COLLECTOR, runNode: runNodeAsync, rebuild: () => { rebuildData(); windowShownAt = Date.now(); } });   // the GitHub screen shows its own refresh's answer: no reload for it
     require('./accounts-view').init({ ipcMain, shell, dataDir: DATA, collectorDir: COLLECTOR, runNode: runNodeAsync, rebuild: rebuildData });   // Projects › Accounts: Vercel + Supabase through the owner's CLI logins (hq:accounts-refresh, hq:accounts-open)   // Projects › GitHub: refresh through the owner's gh login + open a listed github.com link (hq:github-refresh, hq:github-open)   // System › Machine: Open in Explorer for a folder in the current disk breakdown (hq:pc-open-folder)
     const moneyApi = require('./money').init({ ipcMain, dataDir: DATA, getWin: () => win });   // money space: data/money/state.json (IPC-CONTRACT hq:money:*)
     const cosmosCtl = require('./cosmos').init({ ipcMain, dataDir: DATA, getWin: () => win, castSend });   // Cosmos space: data/cosmos/ (IPC-CONTRACT hq:cosmos:*)
@@ -1219,6 +1224,7 @@ if (!app.requestSingleInstanceLock()) {
     require('./security').init({ ipcMain, getWin: () => win, dataDir: DATA, safeStorage, shell, clipboard, appLog });   // Security space: vault reader (keepassxc-cli on stdin), breach check, data/security/ (IPC-CONTRACT hq:security:*; main window only, refresh never logged)
     require('./money-access').init({ ipcMain, dataDir: DATA });   // Settings › "Claude sessions may read Money (words only)": the ONLY writer of data/money/access.json, off by default (IPC-CONTRACT hq:money-access:*)
     require('./machine-history').init({ ipcMain, dataDir: DATA });   // System › Machine › How the PC changed: read-only history + the daily folder-size copy, off the boot path (IPC-CONTRACT hq:machine-history:read)
+    require('./machine-live').init({ ipcMain, getWin: () => win, dataDir: DATA }).start();   // System › Machine live reading: one cheap probe on open and every 15 min while the window is being looked at; data/machine-live.json (IPC-CONTRACT hq:machine-live:read; main window only)
     require('./reach').init({ ipcMain, dataDir: DATA, exePath: process.execPath });   // Settings › Reach: whether each door is open (IPC-CONTRACT hq:reach:read)
     require('./notify-test').init({ ipcMain, notify: trayNotify, getWin: () => win });   // Settings › Reach › Send a test notification: one fixed local toast, 1 per 5 s, main window only (IPC-CONTRACT hq:reach:notify-test)
     require('./memory-card').init({ ipcMain, getWin: () => win, dataDir: DATA });   // Settings > Memory card (Console layer): read-only counts by kind of what the app keeps, numbers only, main window only (IPC-CONTRACT hq:memory:read)

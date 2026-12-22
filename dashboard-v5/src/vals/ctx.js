@@ -11,7 +11,7 @@ export function makeCtx() {
   const cantWrite = !this.canWrite(), writeReason = this.writeReason();
   const snap = H.at(off), viewed = H.dayAt(off), viewedLabel = H.fmtD(viewed);
   const projects = this.projectsAt(off), tasks = this.tasksAt(off), open = tasks.filter((t) => !S.recentDone.includes(t.id));
-  const unc = this.sum(projects, (p) => p.dirty), unp = projects.filter((p) => p.ahead > 0).length, sec = this.sum(projects, (p) => p.secrets);
+  const unc = this.sum(projects, (p) => p.dirty), unp = projects.filter((p) => (p.unpushedAll ?? p.ahead) > 0).length, sec = this.sum(projects, (p) => p.secrets);
   const level = H.levelOf(this.xpAt(off));
   const L = { sideRail: w >= 720, railLabels: w >= 1240, bottomNav: w < 720, wordmark: w >= 900, signals: w >= 1100, signalCompact: w >= 480 && w < 1100, signalLabels: w >= 1600, scanText: w >= 1240, searchText: w >= 1160, levelText: w >= 1100, extras: w >= 720, wide: w >= 1000 };
   const ambientDocked = S.ambientPref && w >= 1320;
@@ -39,7 +39,7 @@ export function makeCtx() {
     const c = [];
     if (!p.hasGit) c.push({ text: 'no git', color: 'var(--red)' });
     if (p.dirty) c.push({ text: p.dirty + ' dirty', color: 'var(--orange)' });
-    if (p.ahead) c.push({ text: '↑' + p.ahead + ' unpushed', color: 'var(--orange)' });
+    if ((p.unpushedAll ?? p.ahead) > 0) c.push({ text: '↑' + (p.unpushedAll ?? p.ahead) + ' unpushed', color: 'var(--orange)' });   // batch 12: every local branch, not just the current one
     if (p.secrets) c.push({ text: '⚿ ' + p.secrets + ' secret' + (p.secrets > 1 ? 's' : ''), color: 'var(--red)' });
     if (p.hasGit && p.branch !== p.canonical) c.push({ text: '⑂ ' + p.branch, color: 'var(--orange)' });
     if (!c.length) c.push({ text: 'clean', color: 'var(--green)' });

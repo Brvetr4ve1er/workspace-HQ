@@ -91,7 +91,7 @@ test('a history file that is not a list, or not JSON, is an error in words; it i
 
 test('only the newest MAX_ROWS rows are considered', () => {
   const dir = tmp();
-  put(dir, 'pc-health-history.json', Array.from({ length: MH.MAX_ROWS + 30 }, (_, i) => ({ at: '2026-01-01T00:00:' + String(i % 60).padStart(2, '0'), cpu: i })));
+  put(dir, 'pc-health-history.json', Array.from({ length: MH.MAX_ROWS + 30 }, (_, i) => ({ at: new Date(Date.UTC(2026, 0, 1, 0, i)).toISOString().slice(0, 19), cpu: i })));
   const r = read(dir);
   assert.equal(r.rows.length, MH.MAX_ROWS);
   assert.equal(r.rows[0].cpu, 30);
@@ -151,4 +151,13 @@ test('init survives a disk history that will not start, and a read never throws'
     const bad = MH.create({ dataDir: dir, fsMod: { ...fs, statSync: () => { throw new Error('denied'); } } }).read();
     assert.match(bad.error, /could not read the machine history/);
   } finally { console.error = log; }
+});
+
+test('batch 12: rows come back sorted by their local stamp, one per run', () => {
+  const dir = tmp();
+  put(dir, 'pc-health-history.json', [row(3, { at: '2026-10-17T00:01:00', cpu: 1 }), row(2, { at: '2026-10-16T22:18:06' }), row(3, { at: '2026-10-17T00:01:00', cpu: 9 })]);
+  const r = read(dir);
+  assert.deepEqual(r.rows.map((x) => x.at), ['2026-10-16T22:18:06', '2026-10-17T00:01:00']);
+  assert.equal(r.rows[1].cpu, 9);
+  assert.equal(r.counts.dropped, 0);
 });

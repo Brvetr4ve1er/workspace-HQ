@@ -5,7 +5,7 @@
 // `errors` entry (a bad sidecar names its own source; a Hub failure is source 'claude-code') and the sense stays silent.
 //
 // gather({ dataDir, hub, now, scan?, docsRoot?, timeoutMs? }) → Promise<{
-//   github, vercel, pcDetail, security, sessions, hubProjects, sessionTurns, docsRoot, errors }>
+//   github, vercel, pcDetail, machineLive, lastRun, security, sessions, hubProjects, sessionTurns, docsRoot, errors }>
 //   now: Date | ms | () => Date | ms.   scan: the parsed latest.json (read from dataDir when omitted).
 //   security: numbers, booleans and timestamps from data/security/status.json (read directly, NOT through the 72 h sidecar gate), or null
 //   github / vercel are the sidecar documents when usable, else null; pcDetail is { scannedAt, rebootPending } | null.
@@ -48,7 +48,7 @@ function ask(hub, op, args, timeoutMs) {
 }
 
 async function gather({ dataDir, hub, now, scan, docsRoot, timeoutMs = HUB_MS } = {}) {
-  const out = { github: null, vercel: null, pcDetail: null, security: null, sessions: [], hubProjects: [], sessionTurns: {}, docsRoot: docsRoot || require('./project-paths').DOCS_ROOT, errors: [] };
+  const out = { github: null, vercel: null, pcDetail: null, machineLive: [], lastRun: null, security: null, sessions: [], hubProjects: [], sessionTurns: {}, docsRoot: docsRoot || require('./project-paths').DOCS_ROOT, errors: [] };
   try {
     const S = await lib();
     const nowMs = toMs(now);
@@ -74,6 +74,14 @@ async function gather({ dataDir, hub, now, scan, docsRoot, timeoutMs = HUB_MS } 
       const e = S.sidecarError('pc-health', 'data/pc-health.json', { at: detail.scannedAt }, nowMs);
       if (e) note(e.source, e.error); else out.pcDetail = detail;
     }
+
+    // 1a. data/machine-live.json (dashboard/machine-live.js, the only writer): the last few live memory readings, newest first. Absent or damaged = none.
+    const ml = readJson(path.join(dataDir, 'machine-live.json'));
+    if (isObj(ml.value) && Array.isArray(ml.value.samples)) out.machineLive = ml.value.samples.filter((x) => isObj(x) && typeof x.at === 'string' && typeof x.availMB === 'number').slice(-4).reverse();
+
+    // 1a2. data/.last-run.json (run-pipeline.ps1, the only writer): the last scan run's record, handed through as it is read (the rule validates it and speaks in counts). Absent or damaged = none.
+    const lr = readJson(path.join(dataDir, '.last-run.json'));
+    if (isObj(lr.value)) out.lastRun = lr.value;
 
     // 1b. data/security/status.json, read DIRECTLY: sidecar()'s 72 h gate would make 'footprint-stale' (30 d) unreachable and its
     // 'at' check would push a named error for a status a scan wrote. 'at' is used only for the age text. Absent = silent.

@@ -42,6 +42,7 @@ export const WORDING = {
   'review-waiting': { one: 'A pull request is waiting on you', many: '{n} pull requests are waiting on you', short: 'a pull request waiting', shortMany: '{n} pull requests waiting' },
   'reboot-pending': { one: 'This PC is waiting for a restart', short: 'a restart is pending' },
   'money-empty': { one: "Money isn't set up yet", short: 'Money is not set up yet' },
+  'scan-unfinished': { one: 'The last scan did not finish', short: 'the last scan did not finish' },
   'claude-sync': { one: "claude.ai chats aren't syncing", short: "claude.ai chats aren't syncing" },
   // the Security rules (brief-security.mjs): counts only, never a site, a title or a file name
   'plain-export-found': { one: 'A file that may be a plain password export is sitting in a folder', many: '{n} files that may be plain password exports are sitting in folders', short: 'a possible plain password export', shortMany: '{n} possible plain password exports' },

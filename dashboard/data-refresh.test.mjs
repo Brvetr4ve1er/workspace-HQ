@@ -205,3 +205,94 @@ test('watcher: close() drops the pending timer (no bake mid-quit)', async () => 
   await sleep(60);
   assert.equal(state.fired, 0);
 });
+
+// -------------------------------------------------------- batch 12: the other sidecars reach the running window
+const EXTRA = ['github.json', 'pc-health.json', 'weekly-recap.json'];
+const mkX = (over = {}) => {
+  const state = { running: false, matches: false, fired: 0, changed: new Set() };
+  const w = createLatestWatcher({
+    isScanRunning: () => state.running,
+    marker: { matches: () => state.matches },
+    onExternal: () => state.fired++,
+    debounceMs: 20, recheckMs: 20,
+    extraFiles: EXTRA, changedSinceShown: (f) => state.changed.has(f),
+    ...over,
+  });
+  return { state, w };
+};
+
+test('watcher extras: a weekly-recap.json written after the window loaded bakes + reloads once', async () => {
+  const { state, w } = mkX();
+  state.changed.add('weekly-recap.json');
+  w.onEvent('weekly-recap.json');
+  w.onEvent('weekly-recap.json');
+  await sleep(80);
+  assert.equal(state.fired, 1);
+  w.close();
+});
+
+test('watcher extras: each of github.json and pc-health.json does the same', async () => {
+  for (const f of ['github.json', 'pc-health.json']) {
+    const { state, w } = mkX();
+    state.changed.add(f);
+    w.onEvent(f);
+    await sleep(60);
+    assert.equal(state.fired, 1, f);
+    w.close();
+  }
+});
+
+test('watcher extras: a file the window already shows (not newer than its last load) does nothing', async () => {
+  const { state, w } = mkX();
+  w.onEvent('github.json');   // changedSinceShown says no
+  await sleep(60);
+  assert.equal(state.fired, 0);
+  w.close();
+});
+
+test('watcher extras: a burst of latest.json plus the extras is ONE bake + reload', async () => {
+  const { state, w } = mkX();
+  state.changed.add('github.json'); state.changed.add('pc-health.json');
+  w.onEvent('pc-health.json'); w.onEvent('github.json'); w.onEvent('latest.json'); w.onEvent('latest.json');
+  await sleep(80);
+  assert.equal(state.fired, 1);
+  w.close();
+});
+
+test('watcher extras: while a scan runs they wait; once it ends and the window was reloaded by the scan they are already shown', async () => {
+  const { state, w } = mkX();
+  state.running = true; state.changed.add('github.json');
+  w.onEvent('github.json');
+  await sleep(60);
+  assert.equal(state.fired, 0, 'deferred while the scan runs');
+  state.running = false; state.changed.clear();   // the scan's close handler baked and reloaded: the file is now older than the window
+  await sleep(60);
+  assert.equal(state.fired, 0);
+  w.close();
+});
+
+test('watcher extras: a marked own latest.json write is still skipped, and a file that is not listed is still ignored', async () => {
+  const { state, w } = mkX();
+  state.matches = true;
+  w.onEvent('latest.json');
+  w.onEvent('quest-overrides.json');
+  await sleep(60);
+  assert.equal(state.fired, 0);
+  w.close();
+});
+
+test('watcher extras: without the new options the watcher behaves exactly as before', async () => {
+  const { state, w } = mk();
+  w.onEvent('github.json');
+  await sleep(50);
+  assert.equal(state.fired, 0);
+  w.close();
+});
+
+test('watcher extras: a changedSinceShown that throws counts as changed (a missed reload is worse than an extra one)', async () => {
+  const { state, w } = mkX({ changedSinceShown: () => { throw new Error('stat failed'); } });
+  w.onEvent('pc-health.json');
+  await sleep(60);
+  assert.equal(state.fired, 1);
+  w.close();
+});

@@ -20,12 +20,13 @@ import { SENSE_FNS, sessionDirtyProjectIds, sessionNamedProjectId } from './brie
 import { KEYS } from './brief-act-core.mjs';
 import { SESSION_WAITING_FN } from './brief-session-waiting.mjs';
 import { BRIEF_SECURITY_FNS } from './brief-security.mjs';
+import { LAST_RUN_FN } from './brief-last-run.mjs';
 import { shape, isToastable } from './brief-quiet.mjs';
 
 export { groupKeysOf } from './brief-quiet.mjs';   // brief.js stamps the stable group:<rule> keys it names
 export { KEYS };   // the one place a key is built: the rules below and brief-act.js (which rebuilds keys, never parses them) share it
 
-export const RULES = ['scan-failed', 'secrets', 'plain-export-found', 'vault-conflict', 'prod-deploy-error', 'money-late', 'pc-blood', 'quest-red', 'accounts-breached', 'scan-stale', 'unpushed', 'ci-red', 'session-left-dirty', 'session-waiting', 'money-stale', 'pc-ember', 'dirty', 'money-backup', 'review-waiting', 'reboot-pending', 'money-empty', 'passwords-reused', 'footprint-stale', 'email-2fa-first', 'claude-sync'];
+export const RULES = ['scan-failed', 'secrets', 'plain-export-found', 'vault-conflict', 'prod-deploy-error', 'money-late', 'pc-blood', 'quest-red', 'accounts-breached', 'scan-stale', 'scan-unfinished', 'unpushed', 'ci-red', 'session-left-dirty', 'session-waiting', 'money-stale', 'pc-ember', 'dirty', 'money-backup', 'review-waiting', 'reboot-pending', 'money-empty', 'passwords-reused', 'footprint-stale', 'email-2fa-first', 'claude-sync'];
 export const SEV_RANK = { high: 0, med: 1, low: 2 };
 const CAP = 3, OVERFLOW_MAX = 12;   // items 4 to 12 ride along as brief.overflow
 const H = 3600e3, D = 24 * H;
@@ -65,8 +66,9 @@ const RULE_FNS = {
 
   secrets: ({ projects, scanAge }) => {
     const w = worst(projects, (p) => num(riskOf(p).secrets_found)); if (!w) return null;
-    const n = num(riskOf(w.top).secrets_found);
-    return { key: 'secrets:' + w.top.id + ':' + n, severity: 'high', text: name(w.top.name, w.top.id) + ' has ' + plural(n, 'secret') + ' in plain sight' + andMore(w.others, 'project'),
+    // the filtered file count only (batch 12): test, mock and fixture hits are reported apart (`secrets_in_tests`) and never reach this row
+    const n = num(riskOf(w.top).secrets_found), capped = riskOf(w.top).secret_files_capped === true;
+    return { key: 'secrets:' + w.top.id + ':' + n, severity: 'high', text: name(w.top.name, w.top.id) + ' has ' + n + (capped ? '+' : '') + (n === 1 && !capped ? ' file' : ' files') + ' with secrets in plain sight' + andMore(w.others, 'project'),
       why: 'Anyone who can read the repo can read them — rotate, then remove.', source: 'scan', age: scanAge, action: goProject(w.top), others: w.others, subject: String(w.top.id) };
   },
 
@@ -95,8 +97,10 @@ const RULE_FNS = {
   },
 
   unpushed: ({ projects, scanAge }) => {
-    const w = worst(projects, (p) => { const g = gitOf(p); return num(g.ahead) || (g.unpushed ? 1 : 0); }); if (!w) return null;
-    const n = num(gitOf(w.top).ahead);
+    // batch 12: the count covers every local branch (unpushed_commits); a scan from before it falls back to the current branch's ahead
+    const count = (g) => (Number.isFinite(g.unpushed_commits) ? (g.unpushed ? g.unpushed_commits : 0) : (num(g.ahead) || (g.unpushed ? 1 : 0)));
+    const w = worst(projects, (p) => count(gitOf(p))); if (!w) return null;
+    const n = count(gitOf(w.top));
     return { key: 'unpushed:' + w.top.id + ':' + n, severity: 'med', text: name(w.top.name, w.top.id) + ' has ' + (n ? plural(n, 'commit') : 'work') + ' not pushed' + andMore(w.others, 'project'),
       why: 'Until it is pushed it lives on this disk only.', source: 'scan', age: scanAge, action: goProject(w.top), others: w.others, subject: String(w.top.id) };
   },
@@ -140,6 +144,32 @@ const RULE_FNS = {
   },
 };
 
+// batch 12 dish 4: one critical memory sample is a moment, not a fact (the scan itself loads the PC). The memory organ may say 'blood' only when two
+// samples agree: the scan's and a live reading, or two live readings. Otherwise it is 'ember'. The restart organ is the reboot-pending rule's, so
+// pc-ember skips it. Pure: the live samples (newest first) come in as input; none = no agreement possible.
+const LIVE_FRESH_MS = 6 * 3600e3;
+const memCritical = (x) => isObj(x) && ((typeof x.availMB === 'number' && x.availMB < 1024) || (typeof x.commitPct === 'number' && x.commitPct > 90));
+const AGREE_WINDOW_MS = 30 * 60e3;   // a live reading backs the scan's own sample only when it was taken close to the scan
+function effectiveOrgans(organs, live, now, scanAtMs) {
+  const fresh = arr(live).filter((x) => isObj(x) && msOf(x.at) !== null && now - msOf(x.at) <= LIVE_FRESH_MS).sort((a, b) => msOf(b.at) - msOf(a.at));
+  const twoLive = fresh.length >= 2 && memCritical(fresh[0]) && memCritical(fresh[1]);
+  const backsScan = fresh.length > 0 && memCritical(fresh[0]) && scanAtMs !== null && Math.abs(msOf(fresh[0].at) - scanAtMs) <= AGREE_WINDOW_MS;
+  const out = [];
+  let sawRam = false;
+  for (const o of organs) {
+    if (!isObj(o)) continue;
+    if (o.id === 'restart') continue;
+    if (o.id === 'ram') {
+      sawRam = true;
+      if (o.status === 'blood' && !backsScan && !twoLive) { out.push({ ...o, status: 'ember' }); continue; }
+      if (o.status !== 'blood' && twoLive) { out.push({ ...o, status: 'blood', diagnosis: fresh[0].availMB < 1024 ? (Math.round((fresh[0].availMB / 1024) * 10) / 10) + ' GB of memory available · two live readings agree' : 'Memory commit charge is over 90% · two live readings agree' }); continue; }
+    }
+    out.push(o);
+  }
+  if (!sawRam && twoLive) out.push({ id: 'ram', label: 'Memory', status: 'blood', diagnosis: 'Memory is nearly all in use · two live readings agree' });
+  return out;
+}
+
 function organRule(organs, status, severity, pcAge, why) {
   const hit = organs.filter((o) => isObj(o) && o.status === status);
   if (!hit.length) return null;
@@ -148,7 +178,7 @@ function organRule(organs, status, severity, pcAge, why) {
     why, source: 'pc-health', age: pcAge, action: { kind: 'go', tab: 'system', sub: 'machine' }, others: hit.length - 1, subject: String(o.id) };
 }
 
-Object.assign(RULE_FNS, SENSE_FNS, SESSION_WAITING_FN, BRIEF_SECURITY_FNS);   // the six senses (brief-senses.mjs) run through the same loop, in RULES order
+Object.assign(RULE_FNS, SENSE_FNS, SESSION_WAITING_FN, BRIEF_SECURITY_FNS, LAST_RUN_FN);   // the six senses (brief-senses.mjs) run through the same loop, in RULES order
 
 // batch 8: which thing a row is about (a project id, a bill id, a quest id), so the ledger can tell "the same thing, a new value" from "a different thing".
 // IN MEMORY ONLY: brief.js strips it before data/brief.json is written. A rule with no named thing says ''. Never parsed out of the key.
@@ -167,10 +197,10 @@ export function computeBrief(inputs, opts) {
   const ctx = {
     now, liveScan: i.liveScan, money: i.money, moneyMeta: i.moneyMeta, hub: i.hub,
     projects: arr(scan && scan.projects).filter(isObj), quests: arr(scan && scan.quests),
-    organs: arr(isObj(i.pc) && i.pc.organs), scanMs, scanDay: scanMs === null ? '' : new Date(scanMs).toISOString().slice(0, 10),
+    organs: effectiveOrgans(arr(isObj(i.pc) && i.pc.organs), i.machineLive, now, isObj(i.pc) ? (msOf(i.pc.scanned_at_utc) ?? msOf(i.pc.scanned_at)) : null), scanMs, scanDay: scanMs === null ? '' : new Date(scanMs).toISOString().slice(0, 10),
     scanAge: scanMs === null ? 'scan age unknown' : 'scan ' + ago(new Date(scanMs).toISOString(), now),
     pcAge: isObj(i.pc) ? 'pc-health ' + ago(i.pc.scanned_at, now) : 'pc-health age unknown',
-    github: i.github, vercel: i.vercel, pcDetail: i.pcDetail, sessions: i.sessions, sessionTurns: i.sessionTurns, hubProjects: i.hubProjects, docsRoot: i.docsRoot, sessionBoard: i.sessionBoard, security: i.security,
+    github: i.github, vercel: i.vercel, pcDetail: i.pcDetail, machineLive: i.machineLive, sessions: i.sessions, sessionTurns: i.sessionTurns, hubProjects: i.hubProjects, docsRoot: i.docsRoot, sessionBoard: i.sessionBoard, security: i.security, lastRun: i.lastRun,
   };
   try {
     ctx.sessionDirtyIds = sessionDirtyProjectIds(ctx);

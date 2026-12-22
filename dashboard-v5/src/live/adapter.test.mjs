@@ -94,7 +94,7 @@ test('machine: organs become vitals; only warn/bad organs become issues', () => 
   assert.deepEqual(m.VITALS, [['CPU', '18 %', 'ok'], ['Storage', '9 GB free', 'bad']]);
   assert.equal(m.ISSUES.length, 1); assert.equal(m.ISSUES[0].safe, true); assert.equal(m.ISSUES[0].sev, 'red');
   const { DETAIL, ...rest } = machine(null);
-  assert.deepEqual(rest, { VITALS: [], ISSUES: [], scannedAt: null, host: {} });
+  assert.deepEqual(rest, { VITALS: [], ISSUES: [], scannedAt: null, host: {}, RAW: {} });
   assert.deepEqual(DETAIL.ram, []); // an absent sidecar still yields empty panels
 });
 
@@ -610,4 +610,43 @@ test('accounts view: vercel deploy rows, states, supabase status; junk and missi
   const none = acView(null);
   assert.deepEqual([none.vercel.state, none.supabase.state, none.vercel.projects.length], ['none', 'none', 0]);
   assert.equal(acView({ vercel: { state: 'no-cli', error: 'x' } }).vercel.error, 'x');
+});
+
+test('batch 12 dish 2: the measured git truth is carried; an old scan shows none of it and invents no default branch', () => {
+  const raw = proj('a', { branch: 'dev' });
+  raw.canonical_branch = 'trunk';
+  raw.metrics.git_safety = { ...raw.metrics.git_safety, unpushed: true, unpushed_commits: 6, commits_ahead_of_canonical: 430, fetched_at: '2026-11-20T10:00:00.000Z' };
+  raw.activity = { ...raw.activity, days_since_modified: 2 };
+  const p = toProject(raw);
+  assert.equal(p.canonical, 'trunk');
+  assert.equal(p.unpushedAll, 6); assert.equal(p.aheadOfCanonical, 430);
+  assert.equal(p.fetchedAt, '2026-11-20T10:00:00.000Z'); assert.equal(p.editedDays, 2);
+  const old = proj('b', { branch: 'dev' });
+  delete old.canonical_branch;
+  const o = toProject(old);
+  assert.equal(o.unpushedAll, null); assert.equal(o.aheadOfCanonical, null); assert.equal(o.fetchedAt, null); assert.equal(o.editedDays, null);
+  assert.equal(o.canonical, 'dev', 'no measured default: the checked-out branch, so nothing is flagged as off its default');
+  // no remote: nothing counts as "unpushed" (the no-remote flag says it)
+  const nr = proj('c', {}); nr.metrics.git_safety = { ...nr.metrics.git_safety, unpushed: false, unpushed_commits: 9 };
+  assert.equal(toProject(nr).unpushedAll, 0);
+});
+
+test('github view: the CI label names the failed checks, says deploys-only, broken and cancelled in words, and totals carry the new counts', () => {
+  const repo = (name, extra) => ({ full: 'octo-owner/' + name, name, url: 'https://github.com/octo-owner/' + name, ...extra });
+  const v = ghView({ v: 1, state: 'ok', at: '2026-03-02T11:00:00Z', totals: { repos: 5, botPrs: 2, otherPrs: 1, staleDrafts: 3, ciBroken: 1 }, repos: [
+    repo('a', { ci: 'failure', ciSource: 'actions', ciChecks: { failedNames: ['build', 'lint', 'e2e'] } }),
+    repo('b', { ci: null, ciSource: 'deploy-only' }),
+    repo('c', { ci: 'broken', ciSource: 'actions' }),
+    repo('d', { ci: 'cancelled', ciSource: 'actions' }),
+    repo('e', { ci: null, ciSource: 'none' }),
+  ] }, GH_NOW);
+  assert.deepEqual(v.repos.map((r) => [r.ci, r.ciBad]), [['CI failing · build, lint +1', true], ['No CI (deploys only)', false], ['Broken workflow', true], ['CI cancelled', false], ['no CI', false]]);
+  assert.deepEqual([v.totals.botPrs, v.totals.otherPrs, v.totals.staleDrafts, v.totals.ciBroken], [2, 1, 3, 1]);
+  assert.deepEqual([ghView(GH_RAW, GH_NOW).totals.botPrs, ghView(GH_RAW, GH_NOW).repos[0].ci], [0, 'CI failing']);   // an older sidecar reads as before
+});
+
+test('machine detail: a fixed disk row says it is the whole folder (batch 12)', () => {
+  const m = machine({ organs: [], detail: { hogs: { at: '2026-12-06T10:00:00Z', partial: false, items: [{ path: 'C:/Users/x/AppData/Local', label: 'AppData/Local', gb: 90, fixed: true }, { path: 'C:/Users/x/Videos', label: 'Videos', gb: 30, fixed: false }] } } });
+  assert.deepEqual(m.DETAIL.disk.map((r) => r.name), ['AppData/Local (whole folder)', 'Videos']);
+  assert.equal(m.RAW.detail.hogs.items.length, 2);
 });

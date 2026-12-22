@@ -29,10 +29,34 @@ export default String.raw`        <sc-if value="{{ v.system }}" hint-placeholder
                 </sc-if>
                 <!-- v5: a safe fix that ran ok:true hides its issue until the next Re-examine; say so instead of claiming the machine is fixed -->
                 <sc-if value="{{ hasFixed }}" hint-placeholder-val="{{ false }}"><div style="font-size:13px;color:var(--muted)">{{ fixedNote }}</div></sc-if>
-                <section>
-                  <div style="font-family:var(--term);font-size:11px;letter-spacing:.02em;text-transform:lowercase;font-weight:500;color:var(--muted);margin-bottom:10px">Vitals</div>
-                  <div style="display:flex;flex-wrap:wrap;gap:8px"><sc-for list="{{ vitals }}" as="vt" hint-placeholder-count="8"><span style="display:flex;gap:8px;align-items:center;padding:6px 10px;background:var(--ink);border:1px solid var(--frame);border-radius:8px;font-size:13px"><span style="width:7px;height:7px;background:{{ vt.color }}"></span><span style="color:var(--muted)">{{ vt.k }}</span><span>{{ vt.v }}</span></span></sc-for></div>
-                </section>
+                <!-- v5: batch 12 dish 4 — leads with what can be acted on; every row says how old it is ("measured 3 h ago, during a scan" or "live"); all values under ONE key, mlvv -->
+                <sc-if value="{{ mlvv.hasLead }}" hint-placeholder-val="{{ true }}">
+                  <section data-md="lead">
+                    <div style="font-family:var(--term);font-size:11px;letter-spacing:.02em;text-transform:lowercase;font-weight:500;color:var(--muted);margin-bottom:10px">{{ mlvv.leadTitle }}</div>
+                    <div style="display:flex;flex-direction:column;gap:8px">
+                      <sc-for list="{{ mlvv.lead }}" as="r" hint-placeholder-count="6">
+                        <div style="display:flex;flex-wrap:wrap;gap:6px 14px;align-items:baseline;padding:10px 14px;background:var(--card);border:1px solid var(--frame);border-radius:10px;box-shadow:inset 4px 0 0 {{ r.color }}">
+                          <span style="flex:0 0 110px;font-size:13px;color:var(--muted)">{{ r.label }}</span>
+                          <span style="flex:0 0 auto;font-family:var(--term);font-size:14px;color:{{ r.color }}">{{ r.value }}</span>
+                          <span style="flex:1 1 260px;min-width:0;font-size:13px;overflow-wrap:anywhere">{{ r.line }}</span>
+                          <span style="flex:0 0 auto;font-size:11px;color:var(--faint)">{{ r.age }}</span>
+                        </div>
+                      </sc-for>
+                    </div>
+                    <sc-if value="{{ mlvv.hasLiveError }}" hint-placeholder-val="{{ false }}"><div style="font-size:12px;color:var(--faint);margin-top:8px">{{ mlvv.liveError }}</div></sc-if>
+                  </section>
+                </sc-if>
+                <sc-if value="{{ mlvv.hasReadings }}" hint-placeholder-val="{{ true }}">
+                  <section data-md="readings">
+                    <button type="button" onClick="{{ mlvv.toggle }}" aria-expanded="{{ mlvv.open }}" title="{{ mlvv.toggleTip }}" style="display:inline-flex;align-items:center;gap:8px;height:28px;padding:0 10px;font-size:12px;background:var(--card);color:var(--text);border:1px solid var(--frame);border-radius:8px;font-family:var(--term);line-height:1;cursor:pointer">{{ mlvv.toggleLabel }}</button>
+                    <sc-if value="{{ mlvv.open }}" hint-placeholder-val="{{ false }}">
+                      <div style="display:flex;flex-direction:column;gap:6px;margin-top:10px">
+                        <sc-for list="{{ mlvv.readings }}" as="q" hint-placeholder-count="3"><div style="display:flex;flex-wrap:wrap;gap:6px 14px;align-items:baseline;font-size:13px"><span style="flex:0 0 130px;color:var(--muted)">{{ q.k }}</span><span style="flex:0 0 auto">{{ q.v }}</span><span style="font-size:11px;color:var(--faint)">{{ q.age }}</span></div></sc-for>
+                        <div style="font-size:12px;color:var(--faint)">{{ mlvv.readingsNote }}</div>
+                      </div>
+                    </sc-if>
+                  </section>
+                </sc-if>
                 <!-- v5: PC health detail (2026-10-26) — what is using the machine right now, from the pc-health detail block -->
                 <sc-if value="{{ mdHasNow }}" hint-placeholder-val="{{ true }}">
                   <section data-md="now" style="display:flex;flex-wrap:wrap;gap:12px">
@@ -107,10 +131,11 @@ ${drift}                <sc-if value="{{ mdHasStartup }}" hint-placeholder-val="
                   <section data-md="startup">
                     <div style="font-family:var(--term);font-size:11px;letter-spacing:.02em;text-transform:lowercase;font-weight:500;color:var(--muted);margin-bottom:6px">Starts with Windows</div>
                     <div style="font-size:13px;color:var(--muted);line-height:1.6">{{ mdStartup }}</div>
+                    <sc-if value="{{ mlvv.hasStartupOff }}" hint-placeholder-val="{{ false }}"><div style="font-size:12px;color:var(--faint);margin-top:6px">{{ mlvv.startupOffText }}</div></sc-if>
                   </section>
                 </sc-if>
                 <sc-if value="{{ mdHasUnreadable }}" hint-placeholder-val="{{ true }}">
-                  <div data-md="unreadable" style="font-size:12px;color:var(--faint)">Not readable without admin rights: {{ mdUnreadable }}</div>
+                  <div data-md="unreadable" style="font-size:12px;color:var(--faint)">Not measured on this PC (Windows shows these only to a program running as administrator, or not at all): {{ mdUnreadable }}</div>
                 </sc-if>
                 <!-- v5: Claude Hub (spec 2026-10-13 §9 System) — the local index of every Claude Code session; honest states incl. no Node / read-only -->
                 <sc-if value="{{ hubShow }}" hint-placeholder-val="{{ true }}">

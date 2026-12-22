@@ -45,7 +45,7 @@ export default String.raw`        <sc-if value="{{ v.project }}" hint-placeholde
                   <div style="font-family:var(--term);font-size:11px;letter-spacing:.02em;text-transform:lowercase;font-weight:500;color:var(--accent-text);margin-bottom:12px">Where was I?</div>
                   <div style="display:flex;flex-direction:column;gap:8px">
                     <sc-for list="{{ pg.brief }}" as="b" hint-placeholder-count="5">
-                      <div style="display:grid;grid-template-columns:62px 1fr;gap:12px;align-items:baseline"><span style="font-family:var(--term);font-size:11px;letter-spacing:.02em;text-transform:lowercase;font-weight:500;color:var(--faint)">{{ b.k }}</span><span style="font-size:15px;color:{{ b.color }}">{{ b.v }}<sc-if value="{{ b.est }}" hint-placeholder-val="{{ false }}"> <span style="font-size:12px;color:var(--faint);border:1px dotted var(--faint);padding:0 4px">est.</span></sc-if></span></div>
+                      <div style="display:grid;grid-template-columns:62px 1fr;gap:12px;align-items:baseline"><span style="font-family:var(--term);font-size:11px;letter-spacing:.02em;text-transform:lowercase;font-weight:500;color:var(--faint)">{{ b.k }}</span><span style="font-size:15px;color:{{ b.color }}">{{ b.v }}<sc-if value="{{ b.est }}" hint-placeholder-val="{{ false }}"> <span style="font-size:12px;color:var(--faint);border:1px dotted var(--faint);padding:0 4px">estimate</span></sc-if></span></div>
                     </sc-for>
                   </div>
                   <sc-if value="{{ pg.hasRecent }}" hint-placeholder-val="{{ true }}">
@@ -119,7 +119,7 @@ ${delivery}${deliveryCheck}                <!-- v5: Claude Hub H3 — New chat o
                 <div style="font-family:var(--term);font-size:11px;letter-spacing:.02em;text-transform:lowercase;font-weight:500;color:var(--muted);margin-bottom:10px">Diagnostics</div>
                 <div role="tablist" style="display:flex;gap:4px;flex-wrap:wrap;margin-bottom:10px"><sc-for list="{{ pg.diagTabs }}" as="d" hint-placeholder-count="5"><button role="tab" onClick="{{ d.go }}" style="{{ d.style }}">{{ d.label }}</button></sc-for></div>
                 <sc-for list="{{ pg.diag }}" as="d" hint-placeholder-count="6">
-                  <div style="display:flex;justify-content:space-between;gap:12px;padding:8px 0;border-bottom:1px dashed var(--frame);font-size:13px"><span style="color:var(--muted);flex:0 0 auto">{{ d.k }}</span><span style="color:{{ d.color }};text-align:right">{{ d.v }}<sc-if value="{{ d.est }}" hint-placeholder-val="{{ false }}"> <span style="font-size:12px;color:var(--faint);border:1px dotted var(--faint);padding:0 3px">est.</span></sc-if></span></div>
+                  <div style="display:flex;justify-content:space-between;gap:12px;padding:8px 0;border-bottom:1px dashed var(--frame);font-size:13px"><span style="color:var(--muted);flex:0 0 auto">{{ d.k }}</span><span style="color:{{ d.color }};text-align:right">{{ d.v }}<sc-if value="{{ d.est }}" hint-placeholder-val="{{ false }}"> <span style="font-size:12px;color:var(--faint);border:1px dotted var(--faint);padding:0 3px">estimate</span></sc-if></span></div>
                 </sc-for>
               </aside>
             </div>

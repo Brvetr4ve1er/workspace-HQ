@@ -112,7 +112,7 @@ test('a new high top item toasts once; recomputing with the same top does not to
   await w.read(); await w.read(); await w.read();
   assert.equal(w.toasts.length, 1, 'one toast, not three');
   assert.match(w.toasts[0][0], /urgent/);
-  assert.match(w.toasts[0][1], /Project S has 2 secrets/);
+  assert.match(w.toasts[0][1], /Project S has 2 files with secrets/);
   const st = JSON.parse(fs.readFileSync(path.join(w.dataDir, 'brief-state.json'), 'utf8'));
   assert.ok(st.toasted['secrets:s:2'], 'remembered, so a restart does not re-toast it');
   w.api.stop();
@@ -138,7 +138,7 @@ const recent = (ms) => new Date(NOW.getTime() - ms).toISOString();
 
 test('compute reads github.json and accounts.json: a failing repo and a failed prod deploy reach the brief; overflow and count are written', async () => {
   const { b, dataDir } = make({ latest: latest([proj('a', 12)]) });
-  writeJson(dataDir, 'github.json', { state: 'ok', at: recent(3600e3), partial: false, repos: [{ full: 'owner/alpha-site', name: 'alpha-site', ci: 'failure', archived: false, fork: false, pushedAt: recent(86400e3) }], waiting: [] });
+  writeJson(dataDir, 'github.json', { state: 'ok', at: recent(3600e3), partial: false, repos: [{ full: 'owner/alpha-site', name: 'alpha-site', ci: 'failure', archived: false, fork: false, pushedAt: recent(86400e3), lastCommit: { at: recent(86400e3), title: 'placeholder' } }], waiting: [] });
   writeJson(dataDir, 'accounts.json', { vercel: { state: 'ok', at: recent(3600e3), partial: false, projects: [{ name: 'alpha-site', prod: { state: 'error', at: recent(7200e3) }, deploys: [] }] } });
   const { brief: out } = await b.compute();
   assert.deepEqual(out.items.map((i) => i.rule), ['prod-deploy-error', 'ci-red', 'dirty']);

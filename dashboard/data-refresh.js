@@ -73,21 +73,33 @@ function selfWriteMarker(file, fsMod = fs) {
 // stat the marker recorded was already handled (skip), and anything else — the
 // scheduled external scan, the MCP server's own applyDone, or a scan that
 // FAILED after writing latest.json — still gets the bake + reload fallback.
-function createLatestWatcher({ isScanRunning, marker, onExternal, debounceMs = 800, recheckMs = 800 }) {
+// batch 12: the sidecars the pipeline writes AFTER (or without) latest.json (github.json, pc-health.json, weekly-recap.json) also
+// reach the running window. extraFiles lists them; changedSinceShown(file) answers "was this file written after the window last
+// loaded its page" (main.js: file mtime vs the main window's last did-finish-load). The scan's own writes need no echo guard: a
+// scan the app ran reloads the window itself afterwards, so the file is then older than the window and the answer is false.
+// One debounce for all files, one bake + reload per burst.
+function createLatestWatcher({ isScanRunning, marker, onExternal, debounceMs = 800, recheckMs = 800, extraFiles = [], changedSinceShown = () => false }) {
   let t = null;
+  const extras = new Set(extraFiles);
+  const pending = new Set();
   const fire = () => {
     t = null;
     if (isScanRunning()) { t = setTimeout(fire, recheckMs); return; }
-    if (marker.matches()) return;
-    onExternal();
+    const files = [...pending];
+    pending.clear();
+    const latestOwn = files.includes('latest.json') && !marker.matches();
+    let extraNew = false;
+    for (const f of files) { if (extras.has(f)) { try { if (changedSinceShown(f)) { extraNew = true; break; } } catch { extraNew = true; } } }
+    if (latestOwn || extraNew) onExternal();
   };
   return {
     onEvent(file) {
-      if (file !== 'latest.json') return;
+      if (file !== 'latest.json' && !extras.has(file)) return;
+      pending.add(file);
       clearTimeout(t);
       t = setTimeout(fire, debounceMs);
     },
-    close() { clearTimeout(t); t = null; },
+    close() { clearTimeout(t); t = null; pending.clear(); },
   };
 }
 

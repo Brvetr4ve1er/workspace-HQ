@@ -1,6 +1,8 @@
 // Shell render values: header (date chip, signals, scan, level / XP), side rail and
 // bottom nav, screen header and sub-tabs, prompt bar, status rail, settings, the
 // keyboard sheet and toasts.
+import { screenTime } from '../logic/screen-time.mjs';   // batch 12 dish 5: Screen time says its real age
+import { railLine } from '../live/machine-view.mjs';   // batch 12 dish 4: the rail's machine line reads the live reading when one is held
 import { FX } from '../logic/shared.js';
 import { machineIssues, machineVerdict } from '../logic/system.js';
 import { SEC_SUBTITLE } from '../logic/security.js';   // Security's screen subtitle (batch 4)
@@ -64,12 +66,13 @@ export function shellVals(ctx) {
   const siteMins = this.sum(H.SITES, (s) => s[1]);
   // the rail is "Status · live": gate Screen time on the LATEST scan's browser block, like the minutes it shows (H.SITES pins to at(0))
   const liveBrowser = H.at(0).browser;
+  const stm = screenTime({ browser: liveBrowser, browserNow: LIVE.browserNow, now: Date.now() });   // the age of the data: "No browser data since <date>" past a day, "now:" only for a tab sent in the last 10 minutes
   const amb = [
     { label: 'Do now', title: top ? top.title : 'Nothing on fire', sub: top ? (this.pname(top.proj) || 'Workspace') + ' · press F to focus' : 'Board is clear', color: top ? TR[top.tier].color : 'var(--green)', go: () => (top ? this.startFocus(top.id) : this.go('home')) },
     { label: 'Running', title: running ? running + ' running' : 'Nothing running', sub: devList.length ? 'Dev server · ' + devList.map((d) => this.pname(d)).join(', ') : 'No dev servers', color: running ? 'var(--gold)' : 'var(--faint)', go: () => this.setState({ runsOpen: true, ambientOverlay: false }) },
-    { label: 'Machine', title: machVerdict.short, sub: mach ? 'CPU ' + Math.round(mach.cpu) + '% · RAM ' + Math.round(mach.ram) + '%' : 'live vitals in the app only', color: machVerdict.color, go: () => this.go('system', 'machine') },
+    { label: 'Machine', title: machVerdict.short, sub: railLine(S.mlv && S.mlv.sample, Date.now()) || (mach ? 'CPU ' + Math.round(mach.cpu) + '% · RAM ' + Math.round(mach.ram) + '%' : 'live vitals in the app only'), color: machVerdict.color, go: () => this.go('system', 'machine') },
     { label: 'Claude', title: runningSessions + ' session' + (runningSessions === 1 ? '' : 's') + ' running', sub: (LIVE.sessions.find((x) => x.status === 'running') || {}).title || '—', color: 'var(--purple)', go: () => this.go('claude', 'sessions') },
-    { label: 'Screen time', title: liveBrowser ? Math.floor(siteMins / 60) + 'h ' + (siteMins % 60) + 'm' : 'No data yet', sub: (liveBrowser ? 'browser focus · last 3 days' : 'connect the browser extension') + (LIVE.browserNow && LIVE.browserNow.domain ? ' · now: ' + LIVE.browserNow.domain : ''), color: 'var(--blue)', go: () => this.go('life', 'screen') },
+    { label: 'Screen time', title: stm.captured ? Math.floor(siteMins / 60) + 'h ' + (siteMins % 60) + 'm' : 'No data yet', sub: stm.railSub, color: 'var(--blue)', go: () => this.go('life', 'screen') },
   ];
   const ambientStyle = ambientDocked ? { flex: '0 0 256px', width: 256, background: 'var(--panel)', borderLeft: '2px solid var(--ink)', boxShadow: '-2px 0 0 var(--frame)', overflowY: 'auto', padding: 14, display: 'flex', flexDirection: 'column', gap: 12 } : { position: 'absolute', right: 0, top: 0, bottom: 0, width: 'min(300px, 92vw)', zIndex: 60, background: 'var(--panel)', borderLeft: '2px solid var(--ink)', boxShadow: '-2px 0 0 var(--frame), -18px 0 40px rgba(0,0,0,.35)', overflowY: 'auto', padding: 14, display: 'flex', flexDirection: 'column', gap: 12 };
   // ----- settings -----
