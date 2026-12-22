@@ -37,6 +37,7 @@ lands in the Atelier, the Outskirts (dormant) or its own client district (from y
   "hq": { "lng": 0.0, "lat": 0.0, "label": "Studio" },
   "districts": [
     { "id": "acme", "name": "Acme", "kind": "client",          // client | studio | atelier
+      "at": { "lng": 0.0, "lat": 0.0 },                          // optional: where the district really stands
       "fixer": { "lng": 0.0, "lat": 0.0, "label": "Acme office" }, // the client's real address, set by you
       "projects": ["acme-site", "acme-app"] }                     // project ids from the scan
   ] }
@@ -57,6 +58,37 @@ lands in the Atelier, the Outskirts (dormant) or its own client district (from y
 Buildings: height is risk (red build, dirty tree, unpushed work, secrets, open quests; 0 to 10), dashed outline
 is a dirty tree, dark red is a red build, low and dark is dormant. Cyan is only you; red is only Fires and red
 Contracts. Never on the map: anything from Money or Security, paths, remotes, branch names, commit subjects.
+
+Without `at`, a district sits on a ring 800 m around HQ. With `at`, it stands on that real street, which matters
+once Google's real city is under it.
+
+## The real city (Google Photorealistic 3D Tiles)
+
+Set a Google Maps Platform key and the drawn city steps aside: every real building, as Google photographed it,
+with your districts as a brass wash, your repos as see-through beacons and the job markers on top. Google's terms
+are kept in code: no other basemap under it, the Google logo and data credits on screen, nothing cached.
+
+Setup (Google Cloud Console, once):
+
+1. A project with billing on. Google bills 3D Tiles per root request (about one per page load); check the
+   current price and free allowance on the Map Tiles API pricing page, and set a daily cap under
+   *APIs & Services > Map Tiles API > Quotas* so a bug can never run up a bill.
+2. *APIs & Services > Library*: enable **Map Tiles API** (nothing else is needed).
+3. *Credentials > Create credentials > API key*. Restrict it:
+   *Website restrictions*: `http://127.0.0.1:47821/*` (and `http://localhost:5178/*` if you use `npm run dev`);
+   *API restrictions*: Map Tiles API only.
+4. `maps-hq/.env.local` (gitignored): `VITE_GOOGLE_MAPS_KEY=<the key>`, then `npm run build` in `maps-hq/`.
+   Open the map as usual (`node tools/world-url.mjs`).
+
+Where it works: only where Google has 3D coverage (open the spot in Google Earth: if the buildings are 3D there,
+they are 3D here). Elsewhere you get Google's terrain with flat imagery, real but not detailed.
+If Google refuses the key, the map says why in words and falls back to the drawn city.
+
+How: deck.gl's `Tile3DLayer` drawn inside MapLibre's own GL context (`src/map/google3d.ts`), the work layers
+painted over it. The 3D mesh is lowered once by the real ground height under HQ (one 3D pick), so the brass
+layers sit on the street instead of floating. Draco (Google's mesh compression) is bundled in `vendor/draco`
+(Apache-2.0), so the page keeps its strict script policy: `'self'` plus `'wasm-unsafe-eval'`, no CDN.
+deck.gl 9.4 still reads `map.transform`, which MapLibre 6 dropped; `google3d.ts` gives it the two numbers it needs.
 
 ## Tiles
 

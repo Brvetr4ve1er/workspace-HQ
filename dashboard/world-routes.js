@@ -33,12 +33,15 @@ const TYPES = {
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8',
   '.css': 'text/css; charset=utf-8', '.json': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png',
   '.webp': 'image/webp', '.woff2': 'font/woff2', '.txt': 'text/plain; charset=utf-8', '.ico': 'image/x-icon',
+  '.wasm': 'application/wasm', // the bundled Draco decoder for Google's 3D tiles
 };
-// The map's tiles come from OpenFreeMap unless the owner points it at their own PMTiles file (see maps-hq/README).
+// The map's tiles come from OpenFreeMap unless the owner points it at their own PMTiles file or sets a Google Maps
+// Platform key at build time (Photorealistic 3D Tiles, see maps-hq/README). 'wasm-unsafe-eval' lets the bundled Draco
+// decoder (Google's mesh compression) compile; no script ever comes from another host.
 const CSP = [
-  "default-src 'self'", "script-src 'self'", "style-src 'self' 'unsafe-inline'", "img-src 'self' data: blob:",
+  "default-src 'self'", "script-src 'self' 'wasm-unsafe-eval'", "style-src 'self' 'unsafe-inline'", "img-src 'self' data: blob:",
   "font-src 'self'", "worker-src 'self' blob:", "child-src 'self' blob:",
-  "connect-src 'self' https://tiles.openfreemap.org https://api.protomaps.com https://protomaps.github.io",
+  "connect-src 'self' https://tiles.openfreemap.org https://api.protomaps.com https://protomaps.github.io https://tile.googleapis.com",
   "frame-ancestors 'none'", "base-uri 'none'", "form-action 'none'",
 ].join('; ');
 
@@ -135,7 +138,9 @@ function serveStatic(req, res, url, send) {
   if (!st.isFile() || st.size > STATIC_MAX) { send(404, { ok: false, error: 'not found' }); return; }
   const headers = {
     'Content-Type': TYPES[ext], 'Content-Length': st.size, 'X-Content-Type-Options': 'nosniff',
-    'Referrer-Policy': 'no-referrer', 'Cache-Control': ext === '.html' ? 'no-store' : 'public, max-age=3600',
+    // the page sends only its origin (never the path, never the #k= key): a Google key restricted to
+    // http://127.0.0.1:47821/* needs it, and a no-referrer page would be refused by Google
+    'Referrer-Policy': ext === '.html' ? 'strict-origin' : 'no-referrer', 'Cache-Control': ext === '.html' ? 'no-store' : 'public, max-age=3600',
   };
   if (ext === '.html') { headers['Content-Security-Policy'] = CSP; headers['X-Frame-Options'] = 'DENY'; }
   res.writeHead(200, headers);

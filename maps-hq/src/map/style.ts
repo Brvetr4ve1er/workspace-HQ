@@ -11,12 +11,14 @@ export const ARC = {
   cyan: '#34D0E8', red: '#FF5A4D', ice: '#EAF1F8', iceDim: '#7F93A8', jade: '#3FBF8F',
 } as const;
 
-export type BasemapSource = 'pmtiles' | 'protomaps' | 'openfreemap' | 'none';
+export type BasemapSource = 'google3d' | 'pmtiles' | 'protomaps' | 'openfreemap' | 'none';
 
 const env = import.meta.env as Record<string, string | undefined>;
 
 export function pickBasemap(e: Record<string, string | undefined> = env): BasemapSource {
   if (e.VITE_BASEMAP === 'none') return 'none';
+  // Google's 3D city wins when a key is set; its terms forbid mixing it with another basemap, so it stands alone
+  if (/^[\w-]{20,80}$/.test((e.VITE_GOOGLE_MAPS_KEY ?? '').trim())) return 'google3d';
   if (e.VITE_PMTILES_URL) return 'pmtiles';
   if (e.VITE_PROTOMAPS_KEY) return 'protomaps';
   return 'openfreemap';
@@ -88,6 +90,7 @@ export function basemapStyle(e: Record<string, string | undefined> = env): Style
   switch (pickBasemap(e)) {
     case 'pmtiles': return protomapsStyle(`pmtiles://${e.VITE_PMTILES_URL}`);
     case 'protomaps': return protomapsStyle(`https://api.protomaps.com/tiles/v4.json?key=${e.VITE_PROTOMAPS_KEY}`);
+    case 'google3d':
     case 'none': return { version: 8, sources: {}, layers: [{ id: 'bg', type: 'background', paint: { 'background-color': ARC.void } }] };
     default:
       return {
@@ -97,4 +100,11 @@ export function basemapStyle(e: Record<string, string | undefined> = env): Style
         layers: omtLayers(),
       };
   }
+}
+
+/** The sky behind the 3D city: day blue for Google's photographs, Arcanum night for our own drawn city. */
+export function skyFor(src: BasemapSource) {
+  return src === 'google3d'
+    ? { 'sky-color': '#9EC3E6', 'horizon-color': '#DCE8F2', 'fog-color': '#DCE8F2', 'sky-horizon-blend': 0.5, 'horizon-fog-blend': 0.5, 'fog-ground-blend': 0.9 }
+    : { 'sky-color': '#0A1420', 'horizon-color': '#1B2E48', 'fog-color': '#0A1420', 'sky-horizon-blend': 0.6, 'horizon-fog-blend': 0.6, 'fog-ground-blend': 0.85 };
 }

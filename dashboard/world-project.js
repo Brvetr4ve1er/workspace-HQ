@@ -55,6 +55,8 @@ function cleanPins(raw) {
     const out = { id: d.id, name, kind: KINDS.includes(d.kind) ? d.kind : 'client', projects: [] };
     const fixer = point(d.fixer);
     if (fixer) out.fixer = fixer;
+    const at = point(d.at); // where the district really is; without it the map places it on a ring around HQ
+    if (at) out.at = { lng: at.lng, lat: at.lat };
     for (const pid of arr(d.projects)) { const id = idOf(pid); if (id && out.projects.length < MAX.districtProjects && !out.projects.includes(id)) out.projects.push(id); }
     districts.push(out);
   }
