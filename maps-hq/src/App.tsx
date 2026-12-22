@@ -57,7 +57,7 @@ export default function App() {
       setBase({ provider: plugError ? { ...provider, ground: 'city' } : provider, basemap });
       setBaseError(cfgError ?? plugError);
       // Google's 3D city already has its own buildings, so the footprints only seat the repos there
-      if (!plugError && provider.ground === 'real') { const f = await loadBuildings(source); if (!off) setFootprints(f); }
+      if (!plugError && provider.ground === 'real') { const f = await loadBuildings(source, buildWorld(state).hq, !!provider.live && !basemap.google3d); if (!off) setFootprints(f); }
     })();
     return () => { off = true; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -98,7 +98,7 @@ export default function App() {
 
   return (
     <div className="app">
-      <MapView key={base.basemap.google3d ? 'photo' : 'map'} world={world} jobs={jobs} basemap={base.basemap} ground={base.provider.ground} backdrop={backdrop} onMap={setMap}
+      <MapView key={base.basemap.google3d ? 'photo' : 'map'} world={world} jobs={jobs} basemap={base.basemap} ground={base.provider.ground} terrain={base.provider.ground === 'real' && !!base.provider.terrain} backdrop={backdrop} onMap={setMap}
         onNo3D={(msg) => { setBase({ provider: { ...base.provider, ground: 'city' }, basemap: { style: emptyStyle() } }); setBaseError(`${msg} Showing the drawn city meanwhile.`); }}
         onTileError={(s) => setBaseError(`${base.provider.label}: ${s === 429 ? 'today\'s quota is used up' : 'tiles were refused, check the key and its limits'} (${s})`)} />
       <header className="top">
@@ -112,7 +112,7 @@ export default function App() {
       {base.basemap.google && <GoogleCredit session={base.basemap.google} map={map} />}
       {!error && baseError && <div className="panel banner" role="status">{baseError}</div>}
       {error && <div className="panel banner" role="status">{error} Showing the last city read.</div>}
-      <footer className="hint">Surface · ops{source.mode === 'demo' ? ' · demo data' : ''} · tiles: {base.provider.label}{backdrop ? ' · real buildings © OpenStreetMap contributors, Overture Maps, heights mostly estimated' : ''}</footer>
+      <footer className="hint">Surface · ops{source.mode === 'demo' ? ' · demo data' : ''} · tiles: {base.provider.label}{backdrop ? ' · real buildings, heights mostly estimated' : ''}</footer>
     </div>
   );
 }

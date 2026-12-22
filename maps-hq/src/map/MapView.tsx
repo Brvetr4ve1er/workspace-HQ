@@ -6,6 +6,7 @@ import { Protocol } from 'pmtiles';
 import 'maplibre-gl/dist/maplibre-gl.css';
 import type { FeatureCollection } from 'geojson';
 import { ARC, skyFor } from './style';
+import { addTerrain } from './terrain';
 import type { Google3D } from './google3d';
 import type { Basemap } from '../providers/basemaps';
 import type { Ground } from '../providers/types';
@@ -23,6 +24,7 @@ function ensurePmtiles() {
   pmtilesRegistered = true;
 }
 
+const OVERTURE_CREDIT = 'Buildings: <a href="https://overturemaps.org">Overture Maps</a>, © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>, Google Open Buildings, Microsoft';
 const EMPTY: FeatureCollection = { type: 'FeatureCollection', features: [] };
 
 function districtsGeo(w: World): FeatureCollection {
@@ -58,13 +60,13 @@ function buildingsGeo(w: World): FeatureCollection {
 const DRAWN_GROUND = ['plateau', 'plateau-edge', 'contours', 'plazas', 'plazas-edge', 'roads-casing', 'roads', 'fabric'];
 
 type Props = {
-  world: World; jobs: Job[]; basemap: Basemap; ground: Ground; backdrop: Footprints | null;
+  world: World; jobs: Job[]; basemap: Basemap; ground: Ground; terrain: boolean; backdrop: Footprints | null;
   onMap?: (m: MLMap) => void; onTileError?: (status: number) => void;
   /** Google's 3D city did not come: the reason, in words. The caller swaps the basemap. */
   onNo3D?: (message: string) => void;
 };
 
-export function MapView({ world, jobs, basemap, ground, backdrop, onMap, onTileError, onNo3D }: Props) {
+export function MapView({ world, jobs, basemap, ground, terrain, backdrop, onMap, onTileError, onNo3D }: Props) {
   const el = useRef<HTMLDivElement>(null);
   const mapRef = useRef<MLMap | null>(null);
   const markers = useRef<Marker[]>([]);
@@ -90,7 +92,7 @@ export function MapView({ world, jobs, basemap, ground, backdrop, onMap, onTileE
     // 'style.load', not 'load': the work layers must draw even when the tile host is down or blocked
     map.once('style.load', () => {
       for (const id of ['plateau', 'contours', 'roads', 'walls', 'plazas', 'fabric', 'windows', 'glow', 'districts', 'routes', 'backdrop', 'buildings']) {
-        map.addSource(id, { type: 'geojson', data: EMPTY });
+        map.addSource(id, { type: 'geojson', data: EMPTY, ...(id === 'backdrop' && ground === 'real' ? { attribution: OVERTURE_CREDIT } : {}) });
       }
       // the city's own ground: a plateau over the real map, so it reads as a place with or without tiles
       map.addLayer({ id: 'plateau', type: 'fill', source: 'plateau', paint: { 'fill-color': '#0C1828', 'fill-opacity': 0.94 } });
@@ -140,6 +142,16 @@ export function MapView({ world, jobs, basemap, ground, backdrop, onMap, onTileE
       if (ground === 'real') {
         for (const id of DRAWN_GROUND) map.setLayoutProperty(id, 'visibility', 'none');
         map.setPaintProperty('district-fill', 'fill-opacity', 0.18);
+      }
+      if (terrain) addTerrain(map, 'plateau');
+      if (ground === 'real') {
+        // the real names go over the real buildings, or half of every word is behind a roof
+        for (const l of map.getStyle().layers) if (l.type === 'symbol') map.moveLayer(l.id);
+        // open for five seconds, then folded behind its (i): what OpenStreetMap asks for on a small screen
+        window.setTimeout(() => {
+          const box = el.current?.querySelector('.maplibregl-ctrl-attrib.maplibregl-compact');
+          box?.removeAttribute('open'); box?.classList.remove('maplibregl-compact-show');
+        }, 5000);
       }
       if (photo) {
         map.setLayoutProperty('windows', 'visibility', 'none');

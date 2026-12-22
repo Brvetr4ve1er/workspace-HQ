@@ -2,7 +2,7 @@
 // key each one needs and which hosts the map page may then talk to. Pure except readConfig / writeConfig.
 //
 //   data/world/providers.json, written by tools/world-providers.mjs, gitignored:
-//   { v:1, basemap:<id>, ground:'city'|'real', keys:{google?,maptiler?,protomaps?}, url?, custom?:{kind,url,hosts?,attribution?} }
+//   { v:1, basemap:<id>, ground:'real'|'city', keys:{google?,maptiler?,protomaps?}, url?, custom?:{kind,url,hosts?,attribution?} }
 //
 //   The CSP names ONLY the hosts of the basemap in use, and only that basemap's key ever leaves for the page
 //   (GET /world/providers, behind the map's own key). Switching needs a page reload, never a rebuild.
@@ -12,21 +12,26 @@
 const fs = require('node:fs');
 const path = require('node:path');
 
+// Open data drawn with a real ground, no key: buildings from Overture's public file (any basemap), relief and contour
+// lines from the Terrain Tiles on AWS (not over Google's tiles: its terms keep other maps' content off them).
+const OVERTURE = 'https://overturemaps-extras-us-west-2.s3.us-west-2.amazonaws.com';
+const TERRAIN = 'https://s3.amazonaws.com';
+
 const BASEMAPS = {
-  openfreemap: { label: 'OpenFreeMap', needs: null, hosts: ['https://tiles.openfreemap.org'] },
+  openfreemap: { label: 'OpenFreeMap', needs: null, hosts: ['https://tiles.openfreemap.org'], ground: 'real', terrain: true },
   'google-satellite': { label: 'Google satellite', needs: 'key', key: 'google', hosts: ['https://tile.googleapis.com'], ground: 'real' },
   'google-hybrid': { label: 'Google satellite with labels', needs: 'key', key: 'google', hosts: ['https://tile.googleapis.com'], ground: 'real' },
   'google-roadmap': { label: 'Google roads', needs: 'key', key: 'google', hosts: ['https://tile.googleapis.com'], ground: 'real' },
   'google-3d': { label: 'Google 3D city', needs: 'key', key: 'google', hosts: ['https://tile.googleapis.com'], ground: 'real', wasm: true },
-  maptiler: { label: 'MapTiler', needs: 'key', key: 'maptiler', hosts: ['https://api.maptiler.com'], ground: 'real' },
-  protomaps: { label: 'Protomaps', needs: 'key', key: 'protomaps', hosts: ['https://api.protomaps.com', 'https://protomaps.github.io'] },
-  pmtiles: { label: 'Your own PMTiles file', needs: 'url', hosts: ['https://protomaps.github.io'] },
+  maptiler: { label: 'MapTiler', needs: 'key', key: 'maptiler', hosts: ['https://api.maptiler.com'], ground: 'real', terrain: true },
+  protomaps: { label: 'Protomaps', needs: 'key', key: 'protomaps', hosts: ['https://api.protomaps.com', 'https://protomaps.github.io'], ground: 'real', terrain: true },
+  pmtiles: { label: 'Your own PMTiles file', needs: 'url', hosts: ['https://protomaps.github.io'], ground: 'real', terrain: true },
   custom: { label: 'Custom style or raster tiles', needs: 'custom', hosts: [] },
   none: { label: 'No basemap', needs: null, hosts: [] },
 };
 const KEY_NAMES = ['google', 'maptiler', 'protomaps'];
 const KEY_RE = /^[\w.-]{8,200}$/;
-const DEFAULT = { v: 1, basemap: 'openfreemap', ground: 'city', keys: {} };
+const DEFAULT = { v: 1, basemap: 'openfreemap', ground: 'real', keys: {} };
 
 const isObj = (x) => !!x && typeof x === 'object' && !Array.isArray(x);
 
@@ -73,11 +78,20 @@ function missing(cfg) {
   return null;
 }
 
+// Which open layers the page may fetch. 'none' stays a promise: no outside request at all.
+const openData = (cfg) => {
+  const on = cfg.ground === 'real' && cfg.basemap !== 'none' && !missing(cfg);
+  return { live: on, terrain: on && !!BASEMAPS[cfg.basemap].terrain };
+};
+
 function hostsFor(cfg) {
   if (missing(cfg)) return [];
   const h = [...BASEMAPS[cfg.basemap].hosts];
   if (cfg.basemap === 'pmtiles') h.push(originOf(cfg.url));
   if (cfg.basemap === 'custom') h.push(originOf(cfg.custom.url), ...cfg.custom.hosts);
+  const open = openData(cfg);
+  if (open.live) h.push(OVERTURE);
+  if (open.terrain) h.push(TERRAIN);
   return [...new Set(h)];
 }
 
@@ -95,7 +109,7 @@ function cspFor(cfg) {
 // What the page is told: the basemap in use and that one key. Other stored keys stay here.
 function clientView(cfg) {
   const b = BASEMAPS[cfg.basemap];
-  const out = { basemap: cfg.basemap, label: b.label, ground: cfg.ground, missing: missing(cfg) };
+  const out = { basemap: cfg.basemap, label: b.label, ground: cfg.ground, missing: missing(cfg), ...openData(cfg) };
   if (b.needs === 'key' && cfg.keys[b.key]) out.key = cfg.keys[b.key];
   if (b.needs === 'url' && cfg.url) out.url = cfg.url;
   if (b.needs === 'custom' && cfg.custom) out.custom = { kind: cfg.custom.kind, url: cfg.custom.url, attribution: cfg.custom.attribution };

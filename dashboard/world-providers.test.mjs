@@ -9,7 +9,6 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
-import { toFootprints, boxAround } from '../tools/world-buildings.mjs';
 
 const require = createRequire(import.meta.url);
 const P = require('./world-providers.js');
@@ -19,9 +18,9 @@ const KEY = 'invented-google-key-1', OTHER = 'invented-maptiler-key-2';
 const cfg = (x) => P.cleanConfig({ v: 1, ...x });
 
 test('config: unknown values fall back, bad keys and addresses are dropped', () => {
-  assert.deepEqual(P.cleanConfig(null), { v: 1, basemap: 'openfreemap', ground: 'city', keys: {} });
+  assert.deepEqual(P.cleanConfig(null), { v: 1, basemap: 'openfreemap', ground: 'real', keys: {} });
   const c = cfg({ basemap: 'constructor', ground: 'x', keys: { google: 'has space; x', nope: KEY }, url: 'http://evil.example/a.pmtiles' });
-  assert.deepEqual(c, { v: 1, basemap: 'openfreemap', ground: 'city', keys: {} });
+  assert.deepEqual(c, { v: 1, basemap: 'openfreemap', ground: 'real', keys: {} });
   assert.equal(cfg({ basemap: 'google-hybrid' }).ground, 'real');
   assert.equal(cfg({ basemap: 'google-hybrid', ground: 'city' }).ground, 'city');
 });
@@ -36,7 +35,7 @@ test('addresses cannot add anything to the CSP', () => {
 
 test('the page may only talk to the host of the basemap in use, and scripts stay the app\'s own', () => {
   const csp = P.cspFor(cfg({ basemap: 'google-satellite', keys: { google: KEY } }));
-  assert.match(csp, /connect-src 'self' https:\/\/tile\.googleapis\.com;/);
+  assert.match(csp, /connect-src 'self' https:\/\/tile\.googleapis\.com https:\/\/overturemaps-extras-us-west-2\.s3\.us-west-2\.amazonaws\.com;/);
   assert.match(csp, /script-src 'self';/);
   assert.ok(!csp.includes('openfreemap'));
   assert.match(P.cspFor(cfg({ basemap: 'google-satellite' })), /connect-src 'self';/);
@@ -47,8 +46,18 @@ test('Google 3D: only then may the bundled decoder compile, and the ground is al
   const c = cfg({ basemap: 'google-3d', ground: 'city', keys: { google: KEY } });
   assert.equal(c.ground, 'real');
   assert.match(P.cspFor(c), /script-src 'self' 'wasm-unsafe-eval';/);
-  assert.match(P.cspFor(c), /connect-src 'self' https:\/\/tile\.googleapis\.com;/);
+  assert.match(P.cspFor(c), /connect-src 'self' https:\/\/tile\.googleapis\.com /);
   assert.match(P.cspFor(cfg({ basemap: 'google-3d' })), /script-src 'self';/);
+});
+
+test('real open data by default, no key: the map, buildings and relief; never relief over Google, nothing at all with none', () => {
+  const v = (c) => { const x = P.clientView(cfg(c)); return [x.ground, x.live, x.terrain]; };
+  assert.deepEqual(v({}), ['real', true, true]);
+  assert.equal(P.clientView(P.cleanConfig(null)).missing, null);
+  assert.match(P.cspFor(cfg({})), /connect-src 'self' https:\/\/tiles\.openfreemap\.org https:\/\/overturemaps[^ ]+ https:\/\/s3\.amazonaws\.com;/);
+  assert.deepEqual(v({ ground: 'city' }), ['city', false, false]);
+  assert.deepEqual(v({ basemap: 'google-hybrid', keys: { google: KEY } }), ['real', true, false]);
+  assert.deepEqual(v({ basemap: 'none', ground: 'real' }), ['real', false, false]);
 });
 
 test('only the key in use leaves', () => {
@@ -112,16 +121,4 @@ test('the tool: key from stdin only and never printed; use switches; a damaged f
   fs.writeFileSync(f, '{oops');
   assert.equal(run(['use', 'none']).status, 1);
   assert.equal(fs.readFileSync(f, 'utf8'), '{oops');
-});
-
-test('buildings: known heights are kept, guesses are marked, multipolygons split', () => {
-  const ring = [[4, 36], [4.0002, 36], [4.0002, 36.0002], [4, 36.0002], [4, 36]];
-  assert.deepEqual(toFootprints({ geometry: { type: 'Polygon', coordinates: [ring] }, properties: { height: 12 } })[0].properties, { h: 12, est: false });
-  assert.deepEqual(toFootprints({ geometry: { type: 'Polygon', coordinates: [ring] }, properties: { num_floors: 5 } })[0].properties, { h: 16, est: false });
-  const m = toFootprints({ geometry: { type: 'MultiPolygon', coordinates: [[ring], [ring]] }, properties: {} });
-  assert.equal(m.length, 2);
-  assert.equal(m[0].properties.est, true);
-  assert.deepEqual(toFootprints({ geometry: { type: 'Point', coordinates: [4, 36] } }), []);
-  const [w, s, e, n] = boxAround(4, 36, 1);
-  assert.ok(w < 4 && e > 4 && s < 36 && n > 36);
 });

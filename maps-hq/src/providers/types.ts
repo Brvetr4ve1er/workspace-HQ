@@ -4,5 +4,7 @@ export type Ground = 'city' | 'real';
 
 export type Provider = {
   basemap: BasemapId; label: string; ground: Ground; missing: string | null;
+  /** real ground only: buildings read live from Overture when no copy is saved, and relief from the open terrain tiles */
+  live?: boolean; terrain?: boolean;
   key?: string; url?: string; custom?: { kind: 'style' | 'raster'; url: string; attribution: string };
 };

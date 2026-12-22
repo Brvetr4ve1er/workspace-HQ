@@ -8,6 +8,7 @@
 import type { OpenTarget, WorldState } from './types';
 import { FIXTURE } from './fixture';
 import type { Footprints } from './real';
+import type { Pt } from './geo';
 
 const KEY_STORE = 'maps-hq:key';
 const KEY_RE = /^[0-9a-f]{64}$/;
@@ -58,7 +59,17 @@ export async function loadWorld(src: Source): Promise<Load> {
 }
 
 /** The real buildings around HQ, or null when none were fetched (demo included). */
-export async function loadBuildings(src: Source): Promise<Footprints | null> {
+/** The saved copy if there is one, else the same buildings live from Overture (when the provider settings allow it). */
+export async function loadBuildings(src: Source, hq: Pt, live: boolean): Promise<Footprints | null> {
+  const saved = await savedBuildings(src);
+  if (saved || !live) return saved;
+  try {
+    const { fetchFootprints } = await import('./overture.mjs');
+    return (await fetchFootprints(hq[0], hq[1])).collection;
+  } catch { return null; } // offline: the basemap's own buildings stay
+}
+
+async function savedBuildings(src: Source): Promise<Footprints | null> {
   if (src.mode === 'demo' || !src.key) return null;
   try {
     const r = await fetch('/world/buildings', { headers: { 'X-HQ-World': src.key }, cache: 'no-store' });

@@ -13,6 +13,11 @@ export const ARC = {
 
 const OMT_ATTR = '<a href="https://openfreemap.org">OpenFreeMap</a> © <a href="https://www.openmaptiles.org/">OpenMapTiles</a> © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>';
 
+// Latin name first, the local one (Arabic, Tamazight) under it when it differs
+const NAME = ['coalesce', ['get', 'name:latin'], ['get', 'name']] as const;
+const NAMES = ['case', ['all', ['has', 'name:latin'], ['has', 'name:ar'], ['!=', ['get', 'name:latin'], ['get', 'name:ar']]],
+  ['concat', ['get', 'name:latin'], '\n', ['get', 'name:ar']], NAME] as unknown as string;
+
 function omtLayers(): LayerSpecification[] {
   const s = 'omt';
   const road = (id: string, classes: string[], color: string, w: [number, number, number, number], opacity = 1): LayerSpecification => ({
@@ -42,8 +47,25 @@ function omtLayers(): LayerSpecification[] {
       },
     },
     {
+      id: 'street-label', type: 'symbol', source: s, 'source-layer': 'transportation_name', minzoom: 14.5,
+      layout: { 'symbol-placement': 'line', 'text-field': ['coalesce', NAME, ['get', 'ref']] as unknown as string, 'text-font': ['Noto Sans Regular'], 'text-size': ['interpolate', ['linear'], ['zoom'], 14, 9, 18, 13] },
+      paint: { 'text-color': '#B9A06A', 'text-halo-color': ARC.void, 'text-halo-width': 1.3 },
+    },
+    {
+      // real shops, schools, mosques: the important ones first, the rest as you come closer
+      id: 'poi-label', type: 'symbol', source: s, 'source-layer': 'poi', minzoom: 14.5,
+      filter: ['all', ['has', 'name'], ['<=', ['get', 'rank'], ['step', ['zoom'], 8, 15.5, 25, 16.5, 80, 17.5, 1000]]],
+      layout: { 'text-field': NAMES, 'text-font': ['Noto Sans Regular'], 'text-size': 10, 'text-max-width': 9, 'text-padding': 6, 'symbol-sort-key': ['get', 'rank'] },
+      paint: { 'text-color': '#8FA6BE', 'text-halo-color': ARC.void, 'text-halo-width': 1.2 },
+    },
+    {
+      id: 'peak-label', type: 'symbol', source: s, 'source-layer': 'mountain_peak', minzoom: 10, filter: ['has', 'name'],
+      layout: { 'text-field': ['concat', '▲ ', NAME, ['case', ['has', 'ele'], ['concat', '\n', ['to-string', ['get', 'ele']], ' m'], '']] as unknown as string, 'text-font': ['Noto Sans Regular'], 'text-size': 10 },
+      paint: { 'text-color': ARC.brassDim, 'text-halo-color': ARC.void, 'text-halo-width': 1.2 },
+    },
+    {
       id: 'place-label', type: 'symbol', source: s, 'source-layer': 'place', filter: ['in', ['get', 'class'], ['literal', ['city', 'town', 'suburb', 'neighbourhood']]],
-      layout: { 'text-field': ['coalesce', ['get', 'name:latin'], ['get', 'name']], 'text-font': ['Noto Sans Regular'], 'text-size': ['interpolate', ['linear'], ['zoom'], 8, 11, 14, 13], 'text-letter-spacing': 0.15, 'text-transform': 'uppercase' },
+      layout: { 'text-field': NAMES, 'text-font': ['Noto Sans Regular'], 'text-size': ['interpolate', ['linear'], ['zoom'], 8, 11, 14, 13], 'text-letter-spacing': 0.15, 'text-transform': 'uppercase' },
       paint: { 'text-color': ARC.iceDim, 'text-halo-color': ARC.void, 'text-halo-width': 1.4, 'text-opacity': 0.75 },
     },
   ];

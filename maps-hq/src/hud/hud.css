@@ -134,6 +134,9 @@ button { cursor: pointer; background: none; border: 0; padding: 0; }
 .google-credit strong { font-size: 13px; font-weight: 500; }
 /* a photograph under it: names need a solid backing to read */
 .map.is-photo .district-card { background: rgba(10, 20, 32, 0.78); border-radius: 6px; padding: 4px 10px; }
+.maplibregl-ctrl-attrib.maplibregl-compact { background: rgba(10, 20, 32, 0.85); color: var(--ice-dim); max-width: min(560px, calc(100vw - 20px)); margin: 10px 10px 26px; }
+.maplibregl-ctrl-attrib.maplibregl-compact a { color: var(--ice-dim); }
+.maplibregl-ctrl-attrib.maplibregl-compact .maplibregl-ctrl-attrib-button { filter: invert(0.8); }
 @media (max-width: 720px) {
   .google-credit { bottom: 44px; }
   .hint { left: 8px; right: 8px; transform: none; white-space: normal; text-align: center; font-size: 9px; }

@@ -73,7 +73,7 @@ node tools/world-providers.mjs test               # one real request, with the s
 
 | Basemap | Needs |
 |---|---|
-| `openfreemap` (default) | nothing |
+| `openfreemap` (default) | nothing, open data |
 | `google-satellite`, `google-hybrid`, `google-roadmap` | a Google key with the **Map Tiles API** |
 | `google-3d` | the same Google key |
 | `maptiler`, `protomaps` | their key |
@@ -104,18 +104,26 @@ the two numbers it needs.
 
 Google Places content is not used: its terms tie it to Google's own maps.
 
-### Real ground, real buildings
+### Real ground, open data (the default)
 
-`ground real` (the default with Google and MapTiler) hides the drawn plateau, streets and filler blocks. Then:
+With nothing set up the map shows the real place around HQ, from open data and without a key:
+
+| What | From | Licence |
+|---|---|---|
+| Streets, street names, shops, schools, mosques, peaks | OpenFreeMap (OpenStreetMap) | ODbL |
+| Building footprints | Overture Maps (OpenStreetMap, Google Open Buildings, Microsoft) | ODbL |
+| Relief, land in 3D, brass contour lines | Terrain Tiles on AWS (Tilezen: SRTM, GMTED2010 and others) | open, credit shown |
+
+Each repo moves into the nearest free real building to its plot, and its height still means risk. Most footprints have no
+known height: those are estimated by size and the map says so. The hosts of these three see which area you look at,
+nothing else. `ground city` brings the drawn city back; `use none` makes no outside request at all. Over Google's tiles the
+relief stays off (its terms), the buildings stay.
+
+Buildings are read live at each load, 2 km around HQ. To start faster, work offline or cover more, save a copy:
 
 ```bash
-pip install overturemaps
 node tools/world-buildings.mjs --km 2             # around the HQ in data/world/pins.json
 ```
-
-This saves the real footprints (Overture Maps: OpenStreetMap, Google Open Buildings, Microsoft). Each repo moves into the
-nearest free real building to its plot, and its height still means risk. Most footprints have no known height: those are
-estimated by size and the map says so. `ground city` brings the drawn city back.
 
 ### Add a provider
 
