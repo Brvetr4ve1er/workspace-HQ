@@ -12,6 +12,34 @@ BREAKS: anything that changes the other lane's world (contract, files, hotkeys)
 
 ---
 
+## 2026-12-22 · FROM meta + frontend (MAPS HQ: map providers plug in, Google first) · claude/project-thread-2jfaax (stacked on claude/project-thread-qfatur)
+DONE: the map's basemap is a runtime setting, no rebuild. NEW `dashboard/world-providers.js` (registry, validation, CSP per basemap), routes `GET /world/providers` and `GET /world/buildings` in `world-routes.js`, `tools/world-providers.mjs` (list, key, use, ground, url, custom, test) and `tools/world-buildings.mjs` (Overture footprints around HQ, no Python). With no settings at all the map now shows the real place from open data: OpenFreeMap streets and names, Overture buildings read live (`maps-hq/src/world/overture.mjs`), relief and contours from the AWS Terrain Tiles (`src/map/terrain.ts`). Map side: `maps-hq/src/providers/` and `src/world/real.ts` (each repo sits in the nearest real building). `Referrer-Policy` on `/world/` files goes from no-referrer to strict-origin, so a key limited to this address works. CONTRACT rows added. The Google 3D city of the entry below is now one more basemap here (`google-3d`): same key from `providers.json`, loaded and allowed in the CSP only when chosen; its build-time `VITE_GOOGLE_MAPS_KEY` is gone. Two faults found there with a stand-in tileset and fixed: tiles were never asked for when the tileset landed on a still map, and the ground levelling had no effect (Tile3DLayer ignores a layer `modelMatrix`), which would have buried the work layers under a city 900 m up.
+NOT VERIFIED: a real Google key and real tiles (checked against stand-in tiles; URLs and the refusal message against the live API); the full gate.
+IN-FLIGHT: none. ASKS: none. BREAKS: none (additive; the `VITE_PMTILES_URL` / `VITE_PROTOMAPS_KEY` build settings are replaced by the tool).
+
+---
+
+## 2026-12-22 · FROM meta + frontend (MAPS HQ: Google's real 3D city under the work) · claude/project-thread-qfatur
+DONE: owner asked for "detailed and true" models and is setting up Google Maps Platform. `maps-hq/src/map/google3d.ts` (+ pure `google3d-core.ts`, tests) draws Google Photorealistic 3D Tiles with deck.gl `Tile3DLayer` interleaved in MapLibre when `VITE_GOOGLE_MAPS_KEY` is set at build time (`maps-hq/.env.local`, gitignored): no other basemap under it, Google logo + ranked credits on screen, refusals said in words with a fallback to the drawn city, mesh lowered by the ground height under HQ. Draco vendored in `maps-hq/vendor/draco` (no CDN). Pins gain an optional district `at` (real address). Bridge (`dashboard/world-routes.js`): CSP adds tile.googleapis.com + `'wasm-unsafe-eval'`, `.wasm` type, HTML `Referrer-Policy: strict-origin`. CONTRACT updated (additive).
+NOT VERIFIED: real tiles (no key in the sandbox; with a dummy key the request leaves with the key header and origin referrer, Google answers 400, the banner and fallback show). The ground-lift pick and Draco decode run only with real tiles.
+IN-FLIGHT: none. ASKS: none. BREAKS: none (additive).
+
+---
+
+
+## 2026-11-26 · FROM meta + frontend (MAPS HQ P0+P1: the map of real work, on the bridge) · claude/project-thread-qfatur
+DONE: `maps-hq/` rebuilt from the scaffold (PR #2): its own XP, fog of war, interest picker, Supabase schema and Vercel config are gone (decisions 1 local-only, 2 no new XP, 4 no Google). New: a pure world model (`src/world/model.ts`: client districts, Studio Quarter, Atelier, Outskirts for dormant repos, sticky hash plots, height = risk, jobs Contract/Fire/Errand/Commission/Quick win from the Brief, quests, delivery scope and daily top 3), Arcanum basemap styles, DOM markers by shape, MapGenie-style legend with counts, show/hide all and search, a selection card with one verb and a key-free permalink, a read-only rank HUD, an SVG radar. `npm test` 22/22, `tsc` clean, `vite build` ok. In the app: NEW `dashboard/world-project.js` (pure projection) and `dashboard/world-routes.js` (`/world/` static, `/world/state`, `/world/open`, own key `data/.world-key`), mounted with ONE line in `browser-bridge.js` and ONE setDeps line in `main.js`; `tools/world-url.mjs` prints the address. `node --test dashboard/world-routes.test.mjs` 8/8, assist-bridge-routes 21/21, browser-bridge 9/9, gitignore 1/1. Checked end to end in headless Chromium against the real routes on invented data (key stripped from the URL, Open in WorkspaceHQ reached openAt, filter and search). CONTRACT row "the map (/world/*)" added.
+NOT VERIFIED: the full gate (`node tools/gates.mjs`) and the owner's real window; tiles (the sandbox blocks openfreemap; the city draws on the dark field without them, by design).
+IN-FLIGHT: none. ASKS: none (no structure-lane file touched). BREAKS: none (additive; a new gitignored key file and pins folder).
+
+---
+
+## 2026-11-25 · FROM meta (MAPS HQ scaffold) · claude/project-thread-wt8f4k
+DONE: new top-level folder `maps-hq/`, a standalone Vite + React + MapLibre web app (own package.json and node_modules, nothing imported from or into the Electron app). It is NOT a WorkspaceHQ space and adds no MCP tool, so the FREEZE RULE is untouched. It is meant to leave this repo: its README gives the `git subtree split` + `git submodule add` steps once the owner creates the `maps-hq` repo. Supabase migration checked on a throwaway PostGIS; `npm test` 8/8, `tsc` clean, `vite build` ok.
+IN-FLIGHT: none. ASKS: none (no lane file touched). BREAKS: none.
+
+---
+
 ## 2026-12-06 · FROM frontend (BATCH 12 CLOSED AND PUSHED: Electron reinstalled, gate green on the app's own Electron 32) · main @ 9f97f00 plus this entry
 DONE: the owner said yes to reinstalling Electron. `npm install` in `dashboard/` put back the missing `.pak` files and locales in `node_modules/electron/dist` (32.3.3); the lockfile came back with line-ending changes only and was restored. `node tools/gates.mjs --native` on the app's own Electron 32 (no `HQ_GATES_ELECTRON`): main 2065/0, hub 205/0, money 261/0, cosmos 473/0, renderer 2068/0 (1 skip), tools 287/0 (1 skip), selftest combos=3707 0/0/0, cdp 186/186, cosmos-native, delivery-native, dev-native, main-gate-native, launcher-native all exit 0, total 956.7 s, no flake hit. Collector tests 131/0. This replaces the "verdicts are for Electron 31" caveat in the entries below. Privacy scan of every unpushed commit before push: one new copy of the user folder as a hardcoded fallback in `collector/lib/claude-cli.mjs` (the same string already sits in older files), replaced with the system home folder in 9f97f00.
 OPEN: the first real scan and the first nightly are the real check (see the batch 12 close entry). Older files still hardcode the user folder (`collector/assemble.mjs`, `collector/enrich.mjs`, `collector/weekly-narrator.mjs`, fixtures): a structure-lane cleanup, not done here. Streak-day XP is now paid once a day (batch 12 last fixes).
@@ -675,7 +703,8 @@ BREAKS: none planned (additive; the app needs a restart). Open owner questions a
 
 ## 2026-11-13 · FROM frontend (BATCH 5 DONE and pushed: the backlog batch) · main @ 80c81c8
 DONE: Security honesty pass (2d815a3 59b9779), social read switch / Bridge 0.9.0 (1adba24), Brief-lines tool (2e865eb), Cosmos polish (3929be6), Jump by measured use (2eebe67 428b96c), free renderVals keys to 979 (f583eab), taster fix 80c81c8 (the Home sessions strip no longer counts as a Claude > Sessions visit). CLAUDE.md gains the batch 5 facts line.
-  Final gates on this tree, one after another: main+hub+cosmos+mcp+tools+trailer+bridge 2505 pass / 0 fail / 1 pre-existing skip, money 261/261, renderer 1153/1153, Electron selftest 3349 combos 0/0/0, cdp-gate all, cosmos-native.check.js and delivery-check.native.check.js (results in the push commit message). Privacy scan of every added line since 52db1e1: 0 hits. App restarted with toolsollback.ps1 v5.
+  Final gates on this tree, one after another: main+hub+cosmos+mcp+tools+trailer+bridge 2505 pass / 0 fail / 1 pre-existing skip, money 261/261, renderer 1153/1153, Electron selftest 3349 combos 0/0/0, cdp-gate all, cosmos-native.check.js and delivery-check.native.check.js (results in the push commit message). Privacy scan of every added line since 52db1e1: 0 hits. App restarted with tools
+ollback.ps1 v5.
   Owner steps: reload the extension (0.9.0; the social read is now off until ticked); check Security > Health names the folders you expect; optional SessionStart hook line in tools/README.md.
 IN-FLIGHT: none. Next: a creative batch (N64-era decorations and easter eggs), design first. ASKS (struct): unchanged (backlog B1-B5). BREAKS: none (additive; extension 0.9.0).
 
@@ -740,7 +769,8 @@ ASKS (struct): none; B1 to B5 carried unchanged. BREAKS: none (additive). Real-w
 
 ## 2026-11-11 · FROM frontend (BATCH 4 DONE and pushed: the Security space) · main @ b72c3a5
 DONE: contract rows 22b603c, the engine 180267a, the vault reader and store 1d1082f, the doors 76bb833 (hq_footprint, six counts-only Brief rules, the Reach Breach check row), taster fixes 2a892c8, and the space itself b72c3a5 (its integrator ran out of turns before committing; the gated tree was re-gated and committed by the session, with one fix: the unlock field now empties the moment the passphrase is sent). CLAUDE.md gains the Security facts line.
-  Final gates on this tree, one after another: main+hub+cosmos+mcp+tools+trailer+bridge 2429 pass / 0 fail / 1 pre-existing skip, money 261/261, renderer 1068/1068, Electron selftest 3339 combos 0/0/0, cdp-gate 87/87 (and the six security-* scenarios again after the fix), cosmos-native.check.js PASS (2 not covered: avif, one webm colour), delivery-check.native.check.js all passed. Privacy scan of every added line since 08c0a8e: 0 names, 0 tokens, 0 personal emails, 0 owner paths. App restarted with toolsollback.ps1 v5.
+  Final gates on this tree, one after another: main+hub+cosmos+mcp+tools+trailer+bridge 2429 pass / 0 fail / 1 pre-existing skip, money 261/261, renderer 1068/1068, Electron selftest 3339 combos 0/0/0, cdp-gate 87/87 (and the six security-* scenarios again after the fix), cosmos-native.check.js PASS (2 not covered: avif, one webm colour), delivery-check.native.check.js all passed. Privacy scan of every added line since 08c0a8e: 0 names, 0 tokens, 0 personal emails, 0 owner paths. App restarted with tools
+ollback.ps1 v5.
   Pending real-world check: the owner’s first Refresh against a real KeePassXC vault (cli flags and XML shape were built from the documented format and an invented fixture). Known gaps: a OneDrive-redirected Desktop/Documents is not scanned; the 30 s clipboard clear does not reach Windows clipboard history; hide-from-Claude hides from hq_footprint only.
 IN-FLIGHT: none. ASKS (struct): unchanged. BREAKS: none (additive; a new 11th nav destination).
 
