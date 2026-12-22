@@ -58,11 +58,55 @@ Buildings: height is risk (red build, dirty tree, unpushed work, secrets, open q
 is a dirty tree, dark red is a red build, low and dark is dormant. Cyan is only you; red is only Fires and red
 Contracts. Never on the map: anything from Money or Security, paths, remotes, branch names, commit subjects.
 
-## Tiles
+## Map providers
 
-Default: OpenFreeMap (free, no key; your viewport's tiles are fetched from their servers). For no outside
-requests at all, set `VITE_BASEMAP=none`, or point `VITE_PMTILES_URL` at your own Protomaps `.pmtiles`. The page's
-CSP (set by the bridge) allows only those tile hosts. Brass contour lines from a DEM are planned, not built.
+One switchboard, from the repo root. It writes `data/world/providers.json` (gitignored); reload the map, no rebuild.
+
+```bash
+node tools/world-providers.mjs                    # what is plugged in, what else there is
+node tools/world-providers.mjs key google         # asks for the key; it is never printed or put in the shell history
+node tools/world-providers.mjs use google-hybrid
+node tools/world-providers.mjs test               # one real request, with the same Referer the map page sends
+```
+
+| Basemap | Needs |
+|---|---|
+| `openfreemap` (default) | nothing |
+| `google-satellite`, `google-hybrid`, `google-roadmap` | a Google key with the **Map Tiles API** |
+| `maptiler`, `protomaps` | their key |
+| `pmtiles` | `url https://….pmtiles` |
+| `custom` | `custom style\|raster https://… [extra host …]` |
+| `none` | nothing, no outside request at all |
+
+The page's CSP names only the hosts of the basemap in use, and only that basemap's key goes to the page. The key does
+reach the browser (tiles are fetched from there), so limit it at the provider. A refused key or a used-up quota shows
+the provider's reason on the map.
+
+**Google key:** API restriction = Map Tiles API only. Website restriction = `http://127.0.0.1:47821/*`; Google's docs do
+not promise website restrictions for this API, so run `test` after adding it and drop it if refused. Cap the 2D tile
+quota per day in the console: 3,000 a day stays under the 100,000 free tiles a month (December 2026 price list).
+
+**No Google 3D here:** Google's coverage table lists no 3D tiles and no 3D Maps for Algeria (checked 2026-12-22), so there
+is no 3D plug. Google Places content is not used either: its terms tie it to Google's own maps.
+
+### Real ground, real buildings
+
+`ground real` (the default with Google and MapTiler) hides the drawn plateau, streets and filler blocks. Then:
+
+```bash
+pip install overturemaps
+node tools/world-buildings.mjs --km 2             # around the HQ in data/world/pins.json
+```
+
+This saves the real footprints (Overture Maps: OpenStreetMap, Google Open Buildings, Microsoft). Each repo moves into the
+nearest free real building to its plot, and its height still means risk. Most footprints have no known height: those are
+estimated by size and the map says so. `ground city` brings the drawn city back.
+
+### Add a provider
+
+One entry in `dashboard/world-providers.js` (what it needs, its hosts) and one case in `src/providers/basemaps.ts`
+(settings in, MapLibre style out). A test fails if one side is missing. In `npm run dev` the bridge is not there: use
+`.env.local` (see `.env.example`).
 
 ## Code map
 
@@ -71,6 +115,8 @@ src/world/types.ts     the /world/state shape (mirror of dashboard/world-project
 src/world/model.ts     the city: districts, sticky plots, buildings, jobs, legend (pure, tested)
 src/world/source.ts    key handling, /world/state, /world/open, fixture in dev (tested)
 src/world/fixture.ts   the invented city
+src/providers/         the basemap plugs, Google session and credit line, which plug is in use (tested)
+src/world/real.ts      real footprints and seating each repo in one (pure, tested)
 src/map/style.ts       Arcanum basemap styles (OpenMapTiles and Protomaps schemas)
 src/world/ground.ts    the city's own ground: plateau, contours, ring road, avenues, walls, streets, fabric, lit floors (pure, tested)
 src/map/MapView.tsx    ground + districts, extruded buildings, painted district names, DOM markers
@@ -78,7 +124,7 @@ src/hud/Hud.tsx        rank, the Brief board, legend, selection card
 src/hud/Radar.tsx      SVG radar around the camera
 ```
 
-`npm test` (vitest), `npm run typecheck`, `npm run build`. Bridge side: `node --test dashboard/world-routes.test.mjs`.
+`npm test` (vitest), `npm run typecheck`, `npm run build`. Bridge side: `node --test dashboard/world-routes.test.mjs dashboard/world-providers.test.mjs`.
 
 ## Repo layout
 

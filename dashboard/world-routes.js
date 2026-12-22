@@ -6,6 +6,8 @@
 //   handleRoute(req, res, { url, send }) → boolean (true once it has answered)
 //     GET  /world/ and /world/<file>   the built map (static, no data in it; no key needed)
 //     GET  /world/state                → 200 {ok, world} | 401 bad key | 429 | 503
+//     GET  /world/providers            → 200 {ok, provider, error?} (the basemap in use and its key; world-providers.js)
+//     GET  /world/buildings            → 200 GeoJSON of the real buildings around HQ | 404 not fetched yet
 //     POST /world/open {target}        → 200 {ok, note?} | 400 | 401 | 403 cross-site | 404 unknown target | 413 | 429 | 503
 //   worldUrl() → 'http://127.0.0.1:<port>/world/#k=<key>'   the address the owner opens once and keeps
 //
@@ -20,6 +22,7 @@ const crypto = require('node:crypto');
 const { projectWorld, NEVER_RULES, NEVER_SOURCES } = require('./world-project');
 const { sameSecret } = require('./bridge-pair');
 const assist = require('./assist-bridge-routes');
+const providers = require('./world-providers');
 
 const PORT = 47821;
 const KEY_RE = /^[0-9a-f]{64}$/;
@@ -27,28 +30,21 @@ const ID_RE = /^[\w.-]{1,80}$/;
 const REF_RE = /^[0-9a-f]{12}$/;
 const MAX_BODY = 4 * 1024;
 const HOUR = 3600e3;
-const CAPS = { state: 600, open: 60 };   // per hour; the page polls once a minute
+const CAPS = { state: 600, open: 60, providers: 120, buildings: 120 };   // per hour; the page polls once a minute
 const STATIC_MAX = 16 * 1024 * 1024;
+const BUILDINGS_MAX = 48 * 1024 * 1024;
 const TYPES = {
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8',
   '.css': 'text/css; charset=utf-8', '.json': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png',
   '.webp': 'image/webp', '.woff2': 'font/woff2', '.txt': 'text/plain; charset=utf-8', '.ico': 'image/x-icon',
 };
-// The map's tiles come from OpenFreeMap unless the owner points it at their own PMTiles file (see maps-hq/README).
-const CSP = [
-  "default-src 'self'", "script-src 'self'", "style-src 'self' 'unsafe-inline'", "img-src 'self' data: blob:",
-  "font-src 'self'", "worker-src 'self' blob:", "child-src 'self' blob:",
-  "connect-src 'self' https://tiles.openfreemap.org https://api.protomaps.com https://protomaps.github.io",
-  "frame-ancestors 'none'", "base-uri 'none'", "form-action 'none'",
-].join('; ');
-
 const isObj = (x) => !!x && typeof x === 'object' && !Array.isArray(x);
 let deps = null;
-let hits = { state: [], open: [] };
+let hits = { state: [], open: [], providers: [], buildings: [] };
 
 function setDeps(d) {
   deps = d && d.dataDir ? { now: Date.now, log: () => {}, ...d } : null;
-  hits = { state: [], open: [] };
+  hits = { state: [], open: [], providers: [], buildings: [] };
 }
 
 function readJson(file) {
@@ -135,9 +131,10 @@ function serveStatic(req, res, url, send) {
   if (!st.isFile() || st.size > STATIC_MAX) { send(404, { ok: false, error: 'not found' }); return; }
   const headers = {
     'Content-Type': TYPES[ext], 'Content-Length': st.size, 'X-Content-Type-Options': 'nosniff',
-    'Referrer-Policy': 'no-referrer', 'Cache-Control': ext === '.html' ? 'no-store' : 'public, max-age=3600',
+    // a tile host sees this origin and never a path: a key limited to this address needs to see it
+    'Referrer-Policy': 'strict-origin', 'Cache-Control': ext === '.html' ? 'no-store' : 'public, max-age=3600',
   };
-  if (ext === '.html') { headers['Content-Security-Policy'] = CSP; headers['X-Frame-Options'] = 'DENY'; }
+  if (ext === '.html') { headers['Content-Security-Policy'] = providers.cspFor(providers.readConfig(deps.dataDir).config); headers['X-Frame-Options'] = 'DENY'; }
   res.writeHead(200, headers);
   if (req.method === 'HEAD') { res.end(); return; }
   fs.createReadStream(file).pipe(res);
@@ -156,6 +153,21 @@ function stateAnswer() {
     now: deps.now(),
   });
   return { status: 200, body: { ok: true, world } };
+}
+
+function providersAnswer() {
+  const { config, error } = providers.readConfig(deps.dataDir);
+  return { status: 200, body: { ok: true, provider: providers.clientView(config), ...(error ? { error } : {}) } };
+}
+
+// Written by tools/world-buildings.mjs. Public map data, but where it is centred says where HQ is: same key as the rest.
+function sendBuildings(res, send) {
+  const file = path.join(deps.dataDir, 'world', 'buildings.geojson');
+  let st;
+  try { st = fs.statSync(file); } catch { send(404, { ok: false, error: 'no buildings yet (node tools/world-buildings.mjs)' }); return; }
+  if (!st.isFile() || st.size > BUILDINGS_MAX) { send(503, { ok: false, error: 'the buildings file is too big: fetch a smaller area' }); return; }
+  res.writeHead(200, { 'Content-Type': 'application/geo+json', 'Content-Length': st.size, 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' });
+  fs.createReadStream(file).pipe(res);
 }
 
 // target = {kind:'brief', ref} | {kind:'project', id} | {kind:'quest', id}
@@ -194,7 +206,9 @@ function openAnswer(body) {
 function handleRoute(req, res, { url, send }) {
   if (url !== '/world' && !url.startsWith('/world/')) return false;
   if (!deps) { send(503, { ok: false, error: 'not ready' }); req.resume(); return true; }
-  const api = url === '/world/state' || url === '/world/open';
+  const READS = { '/world/state': 'state', '/world/providers': 'providers', '/world/buildings': 'buildings' };
+  const read = Object.hasOwn(READS, url) ? READS[url] : null;
+  const api = read || url === '/world/open';
   if (!api) { req.resume(); serveStatic(req, res, url, send); return true; }
 
   const key = ensureKey();
@@ -202,12 +216,13 @@ function handleRoute(req, res, { url, send }) {
   if (!key) { send(503, { ok: false, error: 'the map key is unreadable' }); req.resume(); return true; }
   if (typeof given !== 'string' || !sameSecret(given, key)) { send(401, { ok: false, error: 'bad key' }); req.resume(); return true; }
 
-  if (url === '/world/state') {
+  if (read) {
     if (req.method !== 'GET') { send(404, { ok: false, error: 'not found' }); req.resume(); return true; }
     req.resume();
-    if (!underCap('state')) { send(429, { ok: false, error: 'too many requests' }); return true; }
+    if (!underCap(read)) { send(429, { ok: false, error: 'too many requests' }); return true; }
+    if (read === 'buildings') { sendBuildings(res, send); return true; }
     let r;
-    try { r = stateAnswer(); } catch (e) { r = { status: 503, body: { ok: false, error: 'the map data is unreadable' } }; }
+    try { r = read === 'state' ? stateAnswer() : providersAnswer(); } catch (e) { r = { status: 503, body: { ok: false, error: 'the map data is unreadable' } }; }
     send(r.status, r.body);
     return true;
   }
@@ -223,4 +238,4 @@ function handleRoute(req, res, { url, send }) {
   return true;
 }
 
-module.exports = { setDeps, handleRoute, worldUrl, ensureKey, routeFor, CSP, CAPS, PORT };
+module.exports = { setDeps, handleRoute, worldUrl, ensureKey, routeFor, CAPS, PORT };

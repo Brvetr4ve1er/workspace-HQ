@@ -4,10 +4,14 @@ import { MapView } from './map/MapView';
 import { Radar } from './hud/Radar';
 import { RankHud, BriefBoard, Legend, SelectionCard } from './hud/Hud';
 import { buildWorld, filterJobs } from './world/model';
-import { detectSource, loadWorld } from './world/source';
+import { detectSource, loadBuildings, loadWorld } from './world/source';
+import { seatRepos, type Footprints } from './world/real';
 import type { WorldState } from './world/types';
 import { useUi, selectionFromHash } from './ui/store';
-import { pickBasemap } from './map/style';
+import { loadProvider } from './providers/load';
+import { resolveBasemap, type Basemap } from './providers/basemaps';
+import { GoogleCredit } from './providers/GoogleCredit';
+import type { Provider } from './providers/types';
 
 const POLL_MS = 60_000;
 
@@ -16,6 +20,9 @@ export default function App() {
   const [state, setState] = useState<WorldState | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [map, setMap] = useState<MLMap | null>(null);
+  const [base, setBase] = useState<{ provider: Provider; basemap: Basemap } | null>(null);
+  const [baseError, setBaseError] = useState<string | null>(null);
+  const [footprints, setFootprints] = useState<Footprints | null>(null);
   const hidden = useUi((s) => s.hidden);
   const query = useUi((s) => s.query);
   const select = useUi((s) => s.select);
@@ -36,6 +43,24 @@ export default function App() {
     return () => { off = true; clearInterval(t); document.removeEventListener('visibilitychange', onVis); };
   }, [source]);
 
+  // The basemap plug, once per page load, as soon as HQ is known. Real buildings only on real ground.
+  const hasState = state !== null;
+  useEffect(() => {
+    if (!state) return;
+    let off = false;
+    (async () => {
+      const { provider, error: cfgError } = await loadProvider(source);
+      const { error: plugError, ...basemap } = await resolveBasemap(provider, buildWorld(state).hq);
+      if (off) return;
+      // a plug that failed leaves an empty field: draw the city's own ground so the map still reads
+      setBase({ provider: plugError ? { ...provider, ground: 'city' } : provider, basemap });
+      setBaseError(cfgError ?? plugError);
+      if (!plugError && provider.ground === 'real') { const f = await loadBuildings(source); if (!off) setFootprints(f); }
+    })();
+    return () => { off = true; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [source, hasState]);
+
   // On a phone the legend starts folded so the city shows first.
   useEffect(() => {
     try { if (window.matchMedia('(max-width: 720px)').matches) useUi.getState().setLegendOpen(false); } catch { /* no matchMedia */ }
@@ -49,11 +74,14 @@ export default function App() {
     return () => window.removeEventListener('hashchange', apply);
   }, [select]);
 
-  const world = useMemo(() => (state ? buildWorld(state) : null), [state]);
+  const { world, backdrop } = useMemo(() => {
+    const w = state ? buildWorld(state) : null;
+    return w && footprints ? seatRepos(w, footprints) : { world: w, backdrop: null };
+  }, [state, footprints]);
   const hiddenSet = useMemo(() => new Set(hidden), [hidden]);
   const jobs = useMemo(() => (world ? filterJobs(world, hiddenSet, query) : []), [world, hiddenSet, query]);
 
-  if (!world) {
+  if (!world || !base) {
     return (
       <div className="app boot">
         <div className="panel boot-card">
@@ -66,7 +94,8 @@ export default function App() {
 
   return (
     <div className="app">
-      <MapView world={world} jobs={jobs} onMap={setMap} />
+      <MapView world={world} jobs={jobs} basemap={base.basemap} ground={base.provider.ground} backdrop={backdrop} onMap={setMap}
+        onTileError={(s) => setBaseError(`${base.provider.label}: ${s === 429 ? 'today\'s quota is used up' : 'tiles were refused, check the key and its limits'} (${s})`)} />
       <header className="top">
         <div className="brand">MAPS<span>HQ</span></div>
         <RankHud world={world} source={source} />
@@ -75,8 +104,10 @@ export default function App() {
       <Legend world={world} />
       <SelectionCard world={world} source={source} />
       <Radar jobs={jobs} map={map} />
+      {base.basemap.google && <GoogleCredit session={base.basemap.google} map={map} />}
+      {!error && baseError && <div className="panel banner" role="status">{baseError}</div>}
       {error && <div className="panel banner" role="status">{error} Showing the last city read.</div>}
-      <footer className="hint">Surface · ops{source.mode === 'demo' ? ' · demo data' : ''} · tiles: {pickBasemap()}</footer>
+      <footer className="hint">Surface · ops{source.mode === 'demo' ? ' · demo data' : ''} · tiles: {base.provider.label}{backdrop ? ' · real buildings © OpenStreetMap contributors, Overture Maps, heights mostly estimated' : ''}</footer>
     </div>
   );
 }

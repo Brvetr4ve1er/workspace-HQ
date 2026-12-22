@@ -1,6 +1,6 @@
 /**
  * Numidia cartography, Arcanum night: a dark navy land, brass roads, ice labels kept quiet so the work reads first.
- * Two tile schemas are styled by hand: OpenMapTiles (OpenFreeMap, the default, no key) and Protomaps (own .pmtiles).
+ * Which provider is used is decided in src/providers. Two tile schemas are styled by hand: OpenMapTiles (OpenFreeMap, the default, no key) and Protomaps (own .pmtiles).
  * Cyan is reserved for the owner and Kuro, red for Fires and red Contracts, so neither appears in the basemap.
  */
 import type { StyleSpecification, LayerSpecification } from 'maplibre-gl';
@@ -10,17 +10,6 @@ export const ARC = {
   void: '#0A1420', navy: '#0F1E30', plum: '#13283E', brass: '#E6B450', brassDim: '#8C6E35',
   cyan: '#34D0E8', red: '#FF5A4D', ice: '#EAF1F8', iceDim: '#7F93A8', jade: '#3FBF8F',
 } as const;
-
-export type BasemapSource = 'pmtiles' | 'protomaps' | 'openfreemap' | 'none';
-
-const env = import.meta.env as Record<string, string | undefined>;
-
-export function pickBasemap(e: Record<string, string | undefined> = env): BasemapSource {
-  if (e.VITE_BASEMAP === 'none') return 'none';
-  if (e.VITE_PMTILES_URL) return 'pmtiles';
-  if (e.VITE_PROTOMAPS_KEY) return 'protomaps';
-  return 'openfreemap';
-}
 
 const OMT_ATTR = '<a href="https://openfreemap.org">OpenFreeMap</a> © <a href="https://www.openmaptiles.org/">OpenMapTiles</a> © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>';
 
@@ -75,7 +64,7 @@ function arcanumFlavor(): Flavor {
   };
 }
 
-function protomapsStyle(url: string): StyleSpecification {
+export function protomapsStyle(url: string): StyleSpecification {
   return {
     version: 8,
     glyphs: 'https://protomaps.github.io/basemaps-assets/fonts/{fontstack}/{range}.pbf',
@@ -84,17 +73,26 @@ function protomapsStyle(url: string): StyleSpecification {
   };
 }
 
-export function basemapStyle(e: Record<string, string | undefined> = env): StyleSpecification {
-  switch (pickBasemap(e)) {
-    case 'pmtiles': return protomapsStyle(`pmtiles://${e.VITE_PMTILES_URL}`);
-    case 'protomaps': return protomapsStyle(`https://api.protomaps.com/tiles/v4.json?key=${e.VITE_PROTOMAPS_KEY}`);
-    case 'none': return { version: 8, sources: {}, layers: [{ id: 'bg', type: 'background', paint: { 'background-color': ARC.void } }] };
-    default:
-      return {
-        version: 8,
-        glyphs: 'https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf',
-        sources: { omt: { type: 'vector', url: 'https://tiles.openfreemap.org/planet', attribution: OMT_ATTR } },
-        layers: omtLayers(),
-      };
-  }
+const bg = (): LayerSpecification => ({ id: 'bg', type: 'background', paint: { 'background-color': ARC.void } });
+
+export function emptyStyle(): StyleSpecification {
+  return { version: 8, sources: {}, layers: [bg()] };
+}
+
+export function openFreeMapStyle(): StyleSpecification {
+  return {
+    version: 8,
+    glyphs: 'https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf',
+    sources: { omt: { type: 'vector', url: 'https://tiles.openfreemap.org/planet', attribution: OMT_ATTR } },
+    layers: omtLayers(),
+  };
+}
+
+/** Picture tiles. `dim` takes a little light and colour out of satellite images so the markers read first. */
+export function rasterStyle(tiles: string, o: { attribution?: string; tileSize?: number; dim?: boolean; maxzoom?: number } = {}): StyleSpecification {
+  return {
+    version: 8,
+    sources: { raster: { type: 'raster', tiles: [tiles], tileSize: o.tileSize ?? 256, maxzoom: o.maxzoom ?? 20, attribution: o.attribution ?? '' } },
+    layers: [bg(), { id: 'raster', type: 'raster', source: 'raster', paint: o.dim ? { 'raster-brightness-max': 0.8, 'raster-saturation': -0.2 } : {} }],
+  };
 }

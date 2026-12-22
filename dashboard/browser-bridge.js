@@ -38,8 +38,8 @@ const path = require('node:path');
 const social = require('./social-bridge');   // SOCIAL BINDING: ingest tendril + outbox routes
 const claudeRoutes = require('./claude-bridge-routes');   // Claude Hub H4 live sync: /claude/sync-state, /claude/sync
 const grabRoutes = require('./grab-routes');   // Bridge 0.8.0: POST /library/grab (a grabbed file also lands in Cosmos)
-const assistRoutes = require('./assist-bridge-routes');
-const worldRoutes = require('./world-routes');   // MAPS HQ: GET /world/ (the built map), GET /world/state, POST /world/open   // Bridge 0.7.0: POST /pair, GET /assist/brief, POST /assist/open
+const assistRoutes = require('./assist-bridge-routes');   // Bridge 0.7.0: POST /pair, GET /assist/brief, POST /assist/open
+const worldRoutes = require('./world-routes');   // MAPS HQ: GET /world/ (the built map), GET /world/state, POST /world/open
 const pairing = require('./bridge-pair');   // the live token getter, allowCors, the /health proof
 
 const PORT = 47821;

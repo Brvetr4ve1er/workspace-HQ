@@ -5,7 +5,10 @@ import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url';
 import { Protocol } from 'pmtiles';
 import 'maplibre-gl/dist/maplibre-gl.css';
 import type { FeatureCollection } from 'geojson';
-import { ARC, basemapStyle } from './style';
+import { ARC } from './style';
+import type { Basemap } from '../providers/basemaps';
+import type { Ground } from '../providers/types';
+import type { Footprints } from '../world/real';
 import { markerSvg } from './markers';
 import type { Job, World } from '../world/model';
 import { useUi } from '../ui/store';
@@ -50,9 +53,15 @@ function buildingsGeo(w: World): FeatureCollection {
   };
 }
 
-type Props = { world: World; jobs: Job[]; onMap?: (m: MLMap) => void };
+/** The drawn city's own land. With ground 'real' none of it is drawn: the real place shows instead. */
+const DRAWN_GROUND = ['plateau', 'plateau-edge', 'contours', 'plazas', 'plazas-edge', 'roads-casing', 'roads', 'fabric'];
 
-export function MapView({ world, jobs, onMap }: Props) {
+type Props = {
+  world: World; jobs: Job[]; basemap: Basemap; ground: Ground; backdrop: Footprints | null;
+  onMap?: (m: MLMap) => void; onTileError?: (status: number) => void;
+};
+
+export function MapView({ world, jobs, basemap, ground, backdrop, onMap, onTileError }: Props) {
   const el = useRef<HTMLDivElement>(null);
   const mapRef = useRef<MLMap | null>(null);
   const markers = useRef<Marker[]>([]);
@@ -63,13 +72,17 @@ export function MapView({ world, jobs, onMap }: Props) {
   useEffect(() => {
     ensurePmtiles();
     const map = new MLMap({
-      container: el.current!, style: basemapStyle(), center: world.hq, zoom: 13.4, pitch: 52, bearing: -14,
-      maxPitch: 75, attributionControl: { compact: true },
+      container: el.current!, style: basemap.style, center: world.hq, zoom: 13.4, pitch: 52, bearing: -14,
+      maxPitch: 75, attributionControl: { compact: !basemap.google },
     });
     mapRef.current = map;
+    map.on('error', (e) => {
+      const status = (e.error as { status?: number } | undefined)?.status;
+      if (status === 401 || status === 403 || status === 429) onTileError?.(status);
+    });
     // 'style.load', not 'load': the work layers must draw even when the tile host is down or blocked
     map.once('style.load', () => {
-      for (const id of ['plateau', 'contours', 'roads', 'walls', 'plazas', 'fabric', 'windows', 'glow', 'districts', 'routes', 'buildings']) {
+      for (const id of ['plateau', 'contours', 'roads', 'walls', 'plazas', 'fabric', 'windows', 'glow', 'districts', 'routes', 'backdrop', 'buildings']) {
         map.addSource(id, { type: 'geojson', data: EMPTY });
       }
       // the city's own ground: a plateau over the real map, so it reads as a place with or without tiles
@@ -100,13 +113,15 @@ export function MapView({ world, jobs, onMap }: Props) {
       map.addLayer({ id: 'glow', type: 'fill', source: 'glow', paint: { 'fill-color': ARC.red, 'fill-opacity': 0.28, 'fill-antialias': false } });
       map.addLayer({ id: 'fabric', type: 'fill-extrusion', source: 'fabric', paint: {
         'fill-extrusion-color': ['case', ['has', 'ruin'], '#1A2433', '#1B3048'], 'fill-extrusion-height': ['get', 'h'], 'fill-extrusion-opacity': 0.95 } });
+      map.addLayer({ id: 'backdrop', type: 'fill-extrusion', source: 'backdrop', paint: {
+        'fill-extrusion-color': basemap.google ? '#7C8CA0' : '#33475F', 'fill-extrusion-height': ['get', 'h'], 'fill-extrusion-opacity': 0.8 } });
       map.addLayer({
         id: 'buildings', type: 'fill-extrusion', source: 'buildings',
         paint: {
           'fill-extrusion-color': ['case',
-            ['get', 'smoke'], '#8A3A33',
+            ['get', 'smoke'], ground === 'real' ? '#C4483C' : '#8A3A33',
             ['get', 'dormant'], '#2A384C',
-            ['interpolate', ['linear'], ['get', 'risk'], 0, '#5C7391', 4, '#A6823F', 10, ARC.brass]],
+            ['interpolate', ['linear'], ['get', 'risk'], 0, ground === 'real' ? '#D8C79A' : '#5C7391', 4, ground === 'real' ? '#DDB45C' : '#A6823F', 10, ARC.brass]],
           'fill-extrusion-height': ['get', 'height'],
           'fill-extrusion-opacity': 1,
           'fill-extrusion-vertical-gradient': true,
@@ -115,6 +130,10 @@ export function MapView({ world, jobs, onMap }: Props) {
       map.addLayer({ id: 'windows', type: 'fill-extrusion', source: 'windows', paint: {
         'fill-extrusion-color': '#FFD98A', 'fill-extrusion-base': ['get', 'base'], 'fill-extrusion-height': ['get', 'top'], 'fill-extrusion-opacity': 0.9 } });
       map.addLayer({ id: 'buildings-scaffold', type: 'line', source: 'buildings', filter: ['==', ['get', 'scaffold'], true], paint: { 'line-color': ARC.brass, 'line-width': 1.4, 'line-dasharray': [1, 1] } });
+      if (ground === 'real') {
+        for (const id of DRAWN_GROUND) map.setLayoutProperty(id, 'visibility', 'none');
+        map.setPaintProperty('district-fill', 'fill-opacity', 0.18);
+      }
       try {
         map.setLight({ anchor: 'map', color: '#FFE8C2', intensity: 0.45, position: [1.3, 210, 35] });
         map.setSky({ 'sky-color': '#0A1420', 'horizon-color': '#1B2E48', 'fog-color': '#0A1420', 'sky-horizon-blend': 0.6, 'horizon-fog-blend': 0.6, 'fog-ground-blend': 0.85 });
@@ -160,6 +179,14 @@ export function MapView({ world, jobs, onMap }: Props) {
     (map.getSource('routes') as GeoJSONSource).setData(routesGeo(world));
     (map.getSource('buildings') as GeoJSONSource).setData(buildingsGeo(world));
   }, [world, ready]);
+
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !ready) return;
+    (map.getSource('backdrop') as GeoJSONSource).setData(backdrop ?? EMPTY);
+    // the tiles' own buildings would stand inside the same real ones
+    if (map.getLayer('buildings-real')) map.setLayoutProperty('buildings-real', 'visibility', backdrop ? 'none' : 'visible');
+  }, [backdrop, ready]);
 
   // DOM markers: jobs, fixers, district name cards, HQ. Text goes in through textContent only.
   useEffect(() => {

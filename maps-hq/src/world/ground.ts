@@ -135,7 +135,7 @@ export function buildGround(w: World): Ground {
     if (b.dormant || days == null || days > 14) continue;
     const floors = Math.floor((b.height - 6) / 7);
     const lit = Math.max(1, Math.round(floors * (1 - days / 15)));
-    const band = chamferedRect(b.at, 41, 41, 6);
+    const band = b.ring.map((p): Pt => [b.at[0] + (p[0] - b.at[0]) * 1.025, b.at[1] + (p[1] - b.at[1]) * 1.025]); // follows a real footprint too
     for (let f = 0; f < floors; f++) {
       if (rnd(`${b.projectId}f${f}`) > lit / floors) continue;
       const base = 6 + f * 7;

@@ -7,6 +7,7 @@
  */
 import type { OpenTarget, WorldState } from './types';
 import { FIXTURE } from './fixture';
+import type { Footprints } from './real';
 
 const KEY_STORE = 'maps-hq:key';
 const KEY_RE = /^[0-9a-f]{64}$/;
@@ -54,6 +55,16 @@ export async function loadWorld(src: Source): Promise<Load> {
   } catch {
     return { ok: false, error: 'WorkspaceHQ is not running (the map lives on its local bridge).' };
   }
+}
+
+/** The real buildings around HQ, or null when none were fetched (demo included). */
+export async function loadBuildings(src: Source): Promise<Footprints | null> {
+  if (src.mode === 'demo' || !src.key) return null;
+  try {
+    const r = await fetch('/world/buildings', { headers: { 'X-HQ-World': src.key }, cache: 'no-store' });
+    const body = r.ok ? await r.json() : null;
+    return Array.isArray(body?.features) ? body : null;
+  } catch { return null; }
 }
 
 export async function openInApp(src: Source, target: OpenTarget): Promise<{ ok: boolean; message: string }> {
