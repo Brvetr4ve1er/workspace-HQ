@@ -75,6 +75,13 @@ export function protomapsStyle(url: string): StyleSpecification {
 
 const bg = (): LayerSpecification => ({ id: 'bg', type: 'background', paint: { 'background-color': ARC.void } });
 
+/** The sky behind the 3D city: day blue for Google's photographs, Arcanum night for everything else. */
+export function skyFor(day: boolean) {
+  return day
+    ? { 'sky-color': '#9EC3E6', 'horizon-color': '#DCE8F2', 'fog-color': '#DCE8F2', 'sky-horizon-blend': 0.5, 'horizon-fog-blend': 0.5, 'fog-ground-blend': 0.9 }
+    : { 'sky-color': '#0A1420', 'horizon-color': '#1B2E48', 'fog-color': '#0A1420', 'sky-horizon-blend': 0.6, 'horizon-fog-blend': 0.6, 'fog-ground-blend': 0.85 };
+}
+
 export function emptyStyle(): StyleSpecification {
   return { version: 8, sources: {}, layers: [bg()] };
 }

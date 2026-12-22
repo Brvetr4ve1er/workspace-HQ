@@ -17,6 +17,7 @@ const BASEMAPS = {
   'google-satellite': { label: 'Google satellite', needs: 'key', key: 'google', hosts: ['https://tile.googleapis.com'], ground: 'real' },
   'google-hybrid': { label: 'Google satellite with labels', needs: 'key', key: 'google', hosts: ['https://tile.googleapis.com'], ground: 'real' },
   'google-roadmap': { label: 'Google roads', needs: 'key', key: 'google', hosts: ['https://tile.googleapis.com'], ground: 'real' },
+  'google-3d': { label: 'Google 3D city', needs: 'key', key: 'google', hosts: ['https://tile.googleapis.com'], ground: 'real', wasm: true },
   maptiler: { label: 'MapTiler', needs: 'key', key: 'maptiler', hosts: ['https://api.maptiler.com'], ground: 'real' },
   protomaps: { label: 'Protomaps', needs: 'key', key: 'protomaps', hosts: ['https://api.protomaps.com', 'https://protomaps.github.io'] },
   pmtiles: { label: 'Your own PMTiles file', needs: 'url', hosts: ['https://protomaps.github.io'] },
@@ -47,6 +48,7 @@ function cleanConfig(raw) {
   const keys = {};
   for (const k of KEY_NAMES) if (isObj(raw.keys) && typeof raw.keys[k] === 'string' && KEY_RE.test(raw.keys[k])) keys[k] = raw.keys[k];
   const out = { v: 1, basemap, ground: raw.ground === 'real' || raw.ground === 'city' ? raw.ground : (BASEMAPS[basemap].ground || 'city'), keys };
+  if (basemap === 'google-3d') out.ground = 'real'; // a drawn city cannot stand inside the photographed one
   const url = cleanUrl(raw.url);
   if (url) out.url = url;
   if (isObj(raw.custom) && (raw.custom.kind === 'style' || raw.custom.kind === 'raster')) {
@@ -81,8 +83,10 @@ function hostsFor(cfg) {
 
 function cspFor(cfg) {
   const extra = hostsFor(cfg).map((h) => ' ' + h).join('');
+  // Google's 3D meshes are Draco-compressed: the bundled decoder may compile then, and only then. Never an outside script.
+  const wasm = BASEMAPS[cfg.basemap].wasm && !missing(cfg) ? " 'wasm-unsafe-eval'" : '';
   return [
-    "default-src 'self'", "script-src 'self'", "style-src 'self' 'unsafe-inline'", `img-src 'self' data: blob:${extra}`,
+    "default-src 'self'", `script-src 'self'${wasm}`, "style-src 'self' 'unsafe-inline'", `img-src 'self' data: blob:${extra}`,
     "font-src 'self'", "worker-src 'self' blob:", "child-src 'self' blob:", `connect-src 'self'${extra}`,
     "frame-ancestors 'none'", "base-uri 'none'", "form-action 'none'",
   ].join('; ');

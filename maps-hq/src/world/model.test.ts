@@ -33,6 +33,16 @@ describe('districts', () => {
     }
   });
 
+  it('a district pinned with `at` stands where it really is', () => {
+    const s = clone();
+    const d = s.pins!.districts[0];
+    d.at = { lng: 3.07, lat: 36.77 };
+    const w = buildWorld(s);
+    const got = w.districts.find((x) => x.id === d.id)!;
+    expect(got.center).toEqual([3.07, 36.77]);
+    for (const id of got.projectIds) expect(distanceM(w.buildings.find((b) => b.projectId === id)!.at, got.center)).toBeLessThan(got.sizeM);
+  });
+
   it('falls back to a public city centre until the owner pins their HQ', () => {
     const s = clone();
     s.pins = null;

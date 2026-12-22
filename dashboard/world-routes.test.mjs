@@ -78,6 +78,15 @@ test('pins: wrong version, bad coordinates and empty names are refused', () => {
   assert.deepEqual(p.districts, [{ id: 'b', name: 'B', kind: 'client', projects: [] }]);
 });
 
+test('pins: a district may stand where it really is (at), rounded and label-free; a bad one is dropped', () => {
+  const p = cleanPins({ v: 1, hq: null, districts: [
+    { id: 'a', name: 'A', at: { lng: 3.05881234567, lat: 36.7538, label: 'never kept' } },
+    { id: 'b', name: 'B', at: { lng: 3, lat: 120 } },
+  ] });
+  assert.deepEqual(p.districts[0].at, { lng: 3.058812, lat: 36.7538 });
+  assert.equal('at' in p.districts[1], false);
+});
+
 test('empty inputs give an empty world, never a throw', () => {
   const w = projectWorld({ now: NOW });
   assert.deepEqual([w.projects, w.quests, w.brief, w.top3, w.scope, w.rank, w.pins], [[], [], [], [], [], null, null]);
@@ -92,6 +101,7 @@ function setup() {
   fs.mkdirSync(path.join(worldRoot, 'assets'), { recursive: true });
   fs.writeFileSync(path.join(worldRoot, 'index.html'), '<!doctype html><title>map</title>');
   fs.writeFileSync(path.join(worldRoot, 'assets', 'a.js'), 'console.log(1)');
+  fs.writeFileSync(path.join(worldRoot, 'assets', 'draco.wasm'), Buffer.from([0, 97, 115, 109]));
   fs.writeFileSync(path.join(worldRoot, '.hidden.js'), 'x');
   fs.writeFileSync(path.join(dir, 'outside.js'), 'outside');
   fs.writeFileSync(path.join(dataDir, 'latest.json'), JSON.stringify(LATEST));
@@ -181,9 +191,17 @@ test('static: the built map with a CSP; no dotfiles, no escapes, no unknown type
     assert.equal(idx.status, 200);
     assert.match(idx.headers['content-security-policy'], /default-src 'self'/);
     assert.match(idx.headers['content-security-policy'], /frame-ancestors 'none'/);
+    // nothing is plugged in: Google's host and the wasm permission come only with Google 3D (world-providers.test.mjs)
+    assert.ok(!idx.headers['content-security-policy'].includes('googleapis'));
+    assert.match(idx.headers['content-security-policy'], /script-src 'self';/);
+    assert.equal(idx.headers['referrer-policy'], 'strict-origin'); // origin only, so a referrer-restricted key works
     assert.equal(idx.headers['x-content-type-options'], 'nosniff');
     assert.equal((await call(s.port, 'GET', '/world')).status, 301);
     assert.equal((await call(s.port, 'GET', '/world/assets/a.js')).text, 'console.log(1)');
+    const wasm = await call(s.port, 'GET', '/world/assets/draco.wasm');
+    assert.equal(wasm.status, 200);
+    assert.equal(wasm.headers['content-type'], 'application/wasm');
+    assert.equal(wasm.headers['referrer-policy'], 'strict-origin');
     for (const p of ['/world/.hidden.js', '/world/../outside.js', '/world/%2e%2e/outside.js', '/world/assets/..%2f..%2foutside.js', '/world/nope.exe', '/world/assets/missing.js']) {
       const r = await call(s.port, 'GET', p);
       assert.notEqual(r.status, 200, p);

@@ -5,7 +5,8 @@ import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url';
 import { Protocol } from 'pmtiles';
 import 'maplibre-gl/dist/maplibre-gl.css';
 import type { FeatureCollection } from 'geojson';
-import { ARC } from './style';
+import { ARC, skyFor } from './style';
+import type { Google3D } from './google3d';
 import type { Basemap } from '../providers/basemaps';
 import type { Ground } from '../providers/types';
 import type { Footprints } from '../world/real';
@@ -59,13 +60,17 @@ const DRAWN_GROUND = ['plateau', 'plateau-edge', 'contours', 'plazas', 'plazas-e
 type Props = {
   world: World; jobs: Job[]; basemap: Basemap; ground: Ground; backdrop: Footprints | null;
   onMap?: (m: MLMap) => void; onTileError?: (status: number) => void;
+  /** Google's 3D city did not come: the reason, in words. The caller swaps the basemap. */
+  onNo3D?: (message: string) => void;
 };
 
-export function MapView({ world, jobs, basemap, ground, backdrop, onMap, onTileError }: Props) {
+export function MapView({ world, jobs, basemap, ground, backdrop, onMap, onTileError, onNo3D }: Props) {
   const el = useRef<HTMLDivElement>(null);
   const mapRef = useRef<MLMap | null>(null);
   const markers = useRef<Marker[]>([]);
   const [ready, setReady] = useState(false);
+  const [credits, setCredits] = useState<string[]>([]);
+  const photo = basemap.google3d; // the photographed city: the work layers turn into washes and beacons over it
   const select = useUi((s) => s.select);
   const selected = useUi((s) => s.selected);
 
@@ -76,6 +81,8 @@ export function MapView({ world, jobs, basemap, ground, backdrop, onMap, onTileE
       maxPitch: 75, attributionControl: { compact: !basemap.google },
     });
     mapRef.current = map;
+    let g3d: Google3D | null = null;
+    let gone = false;
     map.on('error', (e) => {
       const status = (e.error as { status?: number } | undefined)?.status;
       if (status === 401 || status === 403 || status === 429) onTileError?.(status);
@@ -134,9 +141,20 @@ export function MapView({ world, jobs, basemap, ground, backdrop, onMap, onTileE
         for (const id of DRAWN_GROUND) map.setLayoutProperty(id, 'visibility', 'none');
         map.setPaintProperty('district-fill', 'fill-opacity', 0.18);
       }
+      if (photo) {
+        map.setLayoutProperty('windows', 'visibility', 'none');
+        map.setPaintProperty('district-fill', 'fill-color', ARC.brass); // a wash, not a slab: the streets stay readable
+        map.setPaintProperty('district-fill', 'fill-opacity', 0.14);
+        map.setPaintProperty('buildings', 'fill-extrusion-opacity', 0.62); // a beacon you can see the real building through
+        // loaded only here: deck.gl is bigger than the rest of the map together
+        import('./google3d').then(({ attachGoogle3D }) => {
+          if (gone) return;
+          g3d = attachGoogle3D(map, { key: photo.key, beforeId: 'district-fill', groundAt: () => world.hq, onCredits: setCredits, onError: (msg) => onNo3D?.(msg) });
+        }).catch(() => { if (!gone) onNo3D?.('The Google 3D layer could not start.'); });
+      }
       try {
-        map.setLight({ anchor: 'map', color: '#FFE8C2', intensity: 0.45, position: [1.3, 210, 35] });
-        map.setSky({ 'sky-color': '#0A1420', 'horizon-color': '#1B2E48', 'fog-color': '#0A1420', 'sky-horizon-blend': 0.6, 'horizon-fog-blend': 0.6, 'fog-ground-blend': 0.85 });
+        map.setLight({ anchor: 'map', color: '#FFE8C2', intensity: photo ? 0.3 : 0.45, position: [1.3, 210, 35] });
+        map.setSky(skyFor(!!photo));
       } catch { /* older engines: flat light, no sky */ }
       map.on('click', 'buildings', (e: MapLayerMouseEvent) => {
         const id = e.features?.[0]?.properties?.id;
@@ -154,7 +172,7 @@ export function MapView({ world, jobs, basemap, ground, backdrop, onMap, onTileE
       onMap?.(map);
       setReady(true);
     });
-    return () => { setReady(false); markers.current.forEach((m) => m.remove()); map.remove(); };
+    return () => { gone = true; setReady(false); g3d?.remove(); markers.current.forEach((m) => m.remove()); map.remove(); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -242,5 +260,12 @@ export function MapView({ world, jobs, basemap, ground, backdrop, onMap, onTileE
     if (at) map.easeTo({ center: at, zoom: Math.max(map.getZoom(), 15.4), duration: 700 });
   }, [selected, ready, world]);
 
-  return <div ref={el} className="map" />;
+  return (
+    <>
+      <div ref={el} className={photo ? 'map is-photo' : 'map'} />
+      {photo && (
+        <div className="google-credit"><strong translate="no">Google Maps</strong> {credits.join('; ')}</div>
+      )}
+    </>
+  );
 }

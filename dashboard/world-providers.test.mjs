@@ -43,6 +43,14 @@ test('the page may only talk to the host of the basemap in use, and scripts stay
   assert.match(P.cspFor(cfg({ basemap: 'none' })), /connect-src 'self';/);
 });
 
+test('Google 3D: only then may the bundled decoder compile, and the ground is always the real one', () => {
+  const c = cfg({ basemap: 'google-3d', ground: 'city', keys: { google: KEY } });
+  assert.equal(c.ground, 'real');
+  assert.match(P.cspFor(c), /script-src 'self' 'wasm-unsafe-eval';/);
+  assert.match(P.cspFor(c), /connect-src 'self' https:\/\/tile\.googleapis\.com;/);
+  assert.match(P.cspFor(cfg({ basemap: 'google-3d' })), /script-src 'self';/);
+});
+
 test('only the key in use leaves', () => {
   const v = P.clientView(cfg({ basemap: 'google-hybrid', keys: { google: KEY, maptiler: OTHER } }));
   assert.equal(v.key, KEY);
@@ -55,7 +63,7 @@ test('only the key in use leaves', () => {
 test('every basemap has a plug on the map side, and the other way round', () => {
   const src = fs.readFileSync(new URL('../maps-hq/src/providers/basemaps.ts', import.meta.url), 'utf8');
   const block = src.slice(src.indexOf('const PLUGS'), src.indexOf('export const BASEMAP_IDS'));
-  const ids = [...block.matchAll(/^ {2}'?([a-z-]+)'?:/gm)].map((m) => m[1]).sort();
+  const ids = [...block.matchAll(/^ {2}'?([a-z0-9-]+)'?:/gm)].map((m) => m[1]).sort();
   assert.deepEqual(ids, Object.keys(P.BASEMAPS).sort());
 });
 

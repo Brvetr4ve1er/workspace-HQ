@@ -58,6 +58,8 @@ Buildings: height is risk (red build, dirty tree, unpushed work, secrets, open q
 is a dirty tree, dark red is a red build, low and dark is dormant. Cyan is only you; red is only Fires and red
 Contracts. Never on the map: anything from Money or Security, paths, remotes, branch names, commit subjects.
 
+Without `at`, a district sits on a ring 800 m around HQ. With `at`, it stands on that real street.
+
 ## Map providers
 
 One switchboard, from the repo root. It writes `data/world/providers.json` (gitignored); reload the map, no rebuild.
@@ -73,6 +75,7 @@ node tools/world-providers.mjs test               # one real request, with the s
 |---|---|
 | `openfreemap` (default) | nothing |
 | `google-satellite`, `google-hybrid`, `google-roadmap` | a Google key with the **Map Tiles API** |
+| `google-3d` | the same Google key |
 | `maptiler`, `protomaps` | their key |
 | `pmtiles` | `url https://….pmtiles` |
 | `custom` | `custom style\|raster https://… [extra host …]` |
@@ -86,8 +89,20 @@ the provider's reason on the map.
 not promise website restrictions for this API, so run `test` after adding it and drop it if refused. Cap the 2D tile
 quota per day in the console: 3,000 a day stays under the 100,000 free tiles a month (December 2026 price list).
 
-**No Google 3D here:** Google's coverage table lists no 3D tiles and no 3D Maps for Algeria (checked 2026-12-22), so there
-is no 3D plug. Google Places content is not used either: its terms tie it to Google's own maps.
+**Google 3D city (`google-3d`):** Photorealistic 3D Tiles, every building as Google photographed it, with the districts as
+a brass wash and the repos as see-through beacons. It only shows buildings where Google has them, and Google's coverage
+table lists no 3D tiles for Algeria (checked 2026-12-22): expect flat pictures there, and open the spot in Google Earth
+before paying for it. It is billed per root request (about one per page load), so cap that quota too. If Google refuses,
+the map says why and draws its own city.
+
+How: deck.gl's `Tile3DLayer` inside MapLibre's own GL context (`src/map/google3d.ts`), loaded only when chosen. Google's
+heights start at the ellipsoid (Bordj is about 900 m up), so the street height at HQ is read off the mesh and the whole
+tileset is lowered by it; the root request, the one that is billed, is still made once per page load. Draco (Google's mesh
+compression) is bundled in `vendor/draco` (Apache-2.0); the page's script policy gains `'wasm-unsafe-eval'` only with this
+basemap, never an outside script. deck.gl 9.4 still reads `map.transform`, which MapLibre 6 dropped; `google3d.ts` gives it
+the two numbers it needs.
+
+Google Places content is not used: its terms tie it to Google's own maps.
 
 ### Real ground, real buildings
 

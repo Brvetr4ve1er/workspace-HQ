@@ -43,6 +43,14 @@ describe('google', () => {
   });
 });
 
+describe('google 3D', () => {
+  it('stands alone: no other basemap under it, the key only for its own layer', async () => {
+    const r = await resolveBasemap({ ...goog, basemap: 'google-3d' }, HQ);
+    expect(r).toMatchObject({ error: null, google3d: { key: 'k-1' } });
+    expect(Object.keys(r.style.sources)).toEqual([]);
+  });
+});
+
 describe('the other plugs', () => {
   it('a provider that is not ready asks nobody', async () => {
     const f = vi.fn();

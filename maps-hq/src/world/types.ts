@@ -20,7 +20,8 @@ export type WQuest = { id: string; title: string; tier: Tier; projectId: string 
 export type WBriefRow = { ref: string; rule: string; severity: Severity; text: string; why: string; projectId: string | null; top: boolean };
 export type WTop3 = { kind: string; label: string; reason: string; projectId: string | null; questId: string | null };
 export type WScope = { projectId: string; done: number; total: number; open: { id: string; text: string }[] };
-export type WDistrictPin = { id: string; name: string; kind: DistrictKind; fixer?: LngLat; projects: string[] };
+/** `at`: where the district really is (its client's street). Without it the district sits on a ring around HQ. */
+export type WDistrictPin = { id: string; name: string; kind: DistrictKind; at?: LngLat; fixer?: LngLat; projects: string[] };
 export type WPins = { v: 1; hq: LngLat | null; districts: WDistrictPin[] };
 export type WRank = { level: number; title: string; xp: number; xpIntoLevel: number; xpToNext: number; streakDays: number };
 

@@ -37,6 +37,7 @@ const TYPES = {
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8',
   '.css': 'text/css; charset=utf-8', '.json': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png',
   '.webp': 'image/webp', '.woff2': 'font/woff2', '.txt': 'text/plain; charset=utf-8', '.ico': 'image/x-icon',
+  '.wasm': 'application/wasm', // the bundled Draco decoder for Google's 3D tiles
 };
 const isObj = (x) => !!x && typeof x === 'object' && !Array.isArray(x);
 let deps = null;
@@ -131,7 +132,8 @@ function serveStatic(req, res, url, send) {
   if (!st.isFile() || st.size > STATIC_MAX) { send(404, { ok: false, error: 'not found' }); return; }
   const headers = {
     'Content-Type': TYPES[ext], 'Content-Length': st.size, 'X-Content-Type-Options': 'nosniff',
-    // a tile host sees this origin and never a path: a key limited to this address needs to see it
+    // a tile host sees this origin and never a path: a key limited to this address needs to see it. On every file,
+    // not only the page: MapLibre asks for tiles from its worker, and a worker follows its own script's policy
     'Referrer-Policy': 'strict-origin', 'Cache-Control': ext === '.html' ? 'no-store' : 'public, max-age=3600',
   };
   if (ext === '.html') { headers['Content-Security-Policy'] = providers.cspFor(providers.readConfig(deps.dataDir).config); headers['X-Frame-Options'] = 'DENY'; }

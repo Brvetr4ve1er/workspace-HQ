@@ -146,7 +146,8 @@ export function buildWorld(state: WorldState): World {
       }
     } else {
       const sector = pickSpread(id, SECTORS, sectorTaken);
-      center = polar(hq, DISTRICT_RING_M, (sector * 360) / SECTORS);
+      // a pinned district stands where it really is; the sector still says which way its name card faces
+      center = pinned?.at ? [pinned.at.lng, pinned.at.lat] : polar(hq, DISTRICT_RING_M, (sector * 360) / SECTORS);
       side = gridSide(Math.max(members.length, 9)); // at least 5 x 5, so the district has streets and fabric around its repos
       const mid = (side * side - 1) / 2;
       const taken = new Set<number>([mid]); // the centre plot holds the district's name card

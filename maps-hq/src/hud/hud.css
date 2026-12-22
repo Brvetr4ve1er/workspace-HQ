@@ -132,6 +132,8 @@ button { cursor: pointer; background: none; border: 0; padding: 0; }
 /* Google's credit: never covered, readable over a satellite picture */
 .google-credit { position: absolute; right: 10px; bottom: 6px; z-index: 5; padding: 2px 6px; font: 400 11px Roboto, Arial, sans-serif; color: #fff; background: rgba(10, 20, 32, 0.7); border-radius: 2px; }
 .google-credit strong { font-size: 13px; font-weight: 500; }
+/* a photograph under it: names need a solid backing to read */
+.map.is-photo .district-card { background: rgba(10, 20, 32, 0.78); border-radius: 6px; padding: 4px 10px; }
 @media (max-width: 720px) {
   .google-credit { bottom: 44px; }
   .hint { left: 8px; right: 8px; transform: none; white-space: normal; text-align: center; font-size: 9px; }

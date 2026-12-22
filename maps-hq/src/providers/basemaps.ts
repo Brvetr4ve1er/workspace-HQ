@@ -7,7 +7,8 @@ import { emptyStyle, openFreeMapStyle, protomapsStyle, rasterStyle } from '../ma
 import { createGoogleSession, googleMaxZoom, googleTiles, type GoogleSession } from './google';
 import type { BasemapId, Provider } from './types';
 
-export type Basemap = { style: StyleSpecification; google?: GoogleSession };
+/** google3d: the photographed city, drawn by map/google3d.ts over an empty style (Google's terms: no other basemap under it). */
+export type Basemap = { style: StyleSpecification; google?: GoogleSession; google3d?: { key: string } };
 
 const PLUGS: Record<BasemapId, (p: Provider, hq: [number, number]) => Basemap | Promise<Basemap>> = {
   none: () => ({ style: emptyStyle() }),
@@ -15,6 +16,7 @@ const PLUGS: Record<BasemapId, (p: Provider, hq: [number, number]) => Basemap | 
   'google-satellite': google,
   'google-hybrid': google,
   'google-roadmap': google,
+  'google-3d': (p) => ({ style: emptyStyle(), google3d: { key: p.key! } }),
   maptiler: async (p) => ({ style: await fetchStyle(`https://api.maptiler.com/maps/${p.ground === 'real' ? 'hybrid' : 'streets'}-v4/style.json?key=${encodeURIComponent(p.key!)}`) }),
   protomaps: (p) => ({ style: protomapsStyle(`https://api.protomaps.com/tiles/v4.json?key=${encodeURIComponent(p.key!)}`) }),
   pmtiles: (p) => ({ style: protomapsStyle(`pmtiles://${p.url}`) }),

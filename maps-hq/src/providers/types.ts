@@ -1,5 +1,5 @@
 /** What GET /world/providers says: the basemap in use and only what it needs (mirror of clientView in dashboard/world-providers.js). */
-export type BasemapId = 'openfreemap' | 'google-satellite' | 'google-hybrid' | 'google-roadmap' | 'maptiler' | 'protomaps' | 'pmtiles' | 'custom' | 'none';
+export type BasemapId = 'openfreemap' | 'google-satellite' | 'google-hybrid' | 'google-roadmap' | 'google-3d' | 'maptiler' | 'protomaps' | 'pmtiles' | 'custom' | 'none';
 export type Ground = 'city' | 'real';
 
 export type Provider = {

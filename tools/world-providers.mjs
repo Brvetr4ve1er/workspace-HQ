@@ -56,6 +56,11 @@ async function test(c) {
   if (gap) die(gap);
   const b = c.basemap, key = encodeURIComponent(c.keys[P.BASEMAPS[b].key] ?? '');
   if (b === 'none') return console.log('Nothing to test: no basemap.');
+  if (b === 'google-3d') {
+    // the answer is only the top of the tree: it says the key works, not that Google has 3D buildings at this place
+    await (await get('https://tile.googleapis.com/v1/3dtiles/root.json', { headers: { 'X-GOOG-API-KEY': c.keys.google } })).body?.cancel();
+    return console.log('OK. Google accepts the key for 3D tiles. Whether your city has 3D buildings only shows on the map (or in Google Earth).');
+  }
   if (b.startsWith('google-')) {
     const body = b === 'google-roadmap' ? { mapType: 'roadmap' } : { mapType: 'satellite', ...(b === 'google-hybrid' ? { layerTypes: ['layerRoadmap'] } : {}) };
     const s = await (await get(`https://tile.googleapis.com/v1/createSession?key=${key}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...body, language: 'en-US', region: 'US' }) })).json();

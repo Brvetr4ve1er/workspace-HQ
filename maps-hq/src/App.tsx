@@ -10,6 +10,7 @@ import type { WorldState } from './world/types';
 import { useUi, selectionFromHash } from './ui/store';
 import { loadProvider } from './providers/load';
 import { resolveBasemap, type Basemap } from './providers/basemaps';
+import { emptyStyle } from './map/style';
 import { GoogleCredit } from './providers/GoogleCredit';
 import type { Provider } from './providers/types';
 
@@ -55,6 +56,7 @@ export default function App() {
       // a plug that failed leaves an empty field: draw the city's own ground so the map still reads
       setBase({ provider: plugError ? { ...provider, ground: 'city' } : provider, basemap });
       setBaseError(cfgError ?? plugError);
+      // Google's 3D city already has its own buildings, so the footprints only seat the repos there
       if (!plugError && provider.ground === 'real') { const f = await loadBuildings(source); if (!off) setFootprints(f); }
     })();
     return () => { off = true; };
@@ -76,8 +78,10 @@ export default function App() {
 
   const { world, backdrop } = useMemo(() => {
     const w = state ? buildWorld(state) : null;
-    return w && footprints ? seatRepos(w, footprints) : { world: w, backdrop: null };
-  }, [state, footprints]);
+    if (!w || !footprints || base?.provider.ground !== 'real') return { world: w, backdrop: null };
+    const seated = seatRepos(w, footprints);
+    return base.basemap.google3d ? { ...seated, backdrop: null } : seated;
+  }, [state, footprints, base]);
   const hiddenSet = useMemo(() => new Set(hidden), [hidden]);
   const jobs = useMemo(() => (world ? filterJobs(world, hiddenSet, query) : []), [world, hiddenSet, query]);
 
@@ -94,7 +98,8 @@ export default function App() {
 
   return (
     <div className="app">
-      <MapView world={world} jobs={jobs} basemap={base.basemap} ground={base.provider.ground} backdrop={backdrop} onMap={setMap}
+      <MapView key={base.basemap.google3d ? 'photo' : 'map'} world={world} jobs={jobs} basemap={base.basemap} ground={base.provider.ground} backdrop={backdrop} onMap={setMap}
+        onNo3D={(msg) => { setBase({ provider: { ...base.provider, ground: 'city' }, basemap: { style: emptyStyle() } }); setBaseError(`${msg} Showing the drawn city meanwhile.`); }}
         onTileError={(s) => setBaseError(`${base.provider.label}: ${s === 429 ? 'today\'s quota is used up' : 'tiles were refused, check the key and its limits'} (${s})`)} />
       <header className="top">
         <div className="brand">MAPS<span>HQ</span></div>
