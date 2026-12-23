@@ -16,6 +16,12 @@ in the map) come next, each after the previous one is used.
 The map is served by WorkspaceHQ's local bridge on `127.0.0.1:47821` under `/world/` (`dashboard/world-routes.js`).
 Nothing goes to a cloud.
 
+**From the app:** press **MAPS HQ** at the bottom of the WorkspaceHQ sidebar (or Ctrl+K, "Open MAPS HQ"). It opens in
+its own window. The first press, and the first one after an update that changed the map, builds it on the spot
+(`dashboard/world-window.js`; it needs Node.js with npm on the PATH). If a build fails, `data/world/build.log` says why.
+
+**In a browser instead** (the same map, by hand):
+
 ```bash
 cd maps-hq && npm install && npm run build   # writes maps-hq/dist, which the bridge serves
 node tools/world-url.mjs                     # (from the repo root) prints your map's address, once

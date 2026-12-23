@@ -943,7 +943,7 @@ function createFake(opts) {
     }],
     ['sessionsBoard.read', () => ({ board: SESSIONS_BOARD })], ['sessionsBoard.resume', () => ({ ok: true })], ['sessionsBoard.openFolder', () => ({ ok: true })],
     ['sessionsBoard.onBoard', 'on:hq:sessions-board'],
-    ...CREW.rows, ...VDESK.rows, ...LNCH.rows,   // The Crew (hq.crew.read / start), after the sessions board and before delivery, as in dashboard/preload.js
+    ...CREW.rows, ...VDESK.rows, ...LNCH.rows, ['world.open', () => ({ state: 'opened' })],   // The Crew (hq.crew.read / start), after the sessions board and before delivery, as in dashboard/preload.js
     ['delivery.read', (id) => DLV.read(id)], ['delivery.apply', (intent) => DLV.apply(intent)], ['delivery.clients', () => DLV.clients()],
     ['deliveryCheck.detect', (id) => DCK.detect(id)], ['deliveryCheck.run', (id, url) => DCK.run(id, url)], ['deliveryCheck.read', (id) => DCK.read(id)], ['deliveryCheck.forget', (id) => DCK.forget(id)],
     ['money.read', () => ({ view: MONEY.full })],

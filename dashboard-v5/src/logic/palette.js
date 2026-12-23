@@ -41,6 +41,7 @@ export const paletteLogic = {
     g.push(['Automations', runPool.map((a) => ({ glyph: a.icon, label: 'Run ' + a.name, hint: termHint(a, 'background'), run: () => this.askRun(a) }))]);
     const cmds = [
       { glyph: '⟳', label: 'Scan now', hint: 'uses Claude quota', run: () => this.scanNow() },
+      { glyph: '↗', label: 'Open MAPS HQ', hint: 'the map, in its own window', run: () => { this.setState({ paletteOpen: false }); this.openMaps(); } },
       { glyph: '◎', label: 'Start focus', hint: 'F', run: () => this.toggleFocus() },
       { glyph: '◐', label: 'Toggle light / dark', hint: '', run: () => this.toggleTheme() },
       { glyph: '♥', label: S.petOn ? 'Hide Bit' : 'Show Bit', hint: 'pet', run: () => this.setState({ petOn: !S.petOn, paletteOpen: false }) },
