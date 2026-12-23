@@ -13,6 +13,7 @@ export default String.raw`  <sc-if value="{{ L.bottomNav }}" hint-placeholder-va
       <sc-for list="{{ moreNav }}" as="n" hint-placeholder-count="5">
         <button onClick="{{ n.go }}" style="height:46px;display:flex;align-items:center;gap:8px;padding:0 12px;background:var(--ink);border:1px solid var(--frame);border-radius:8px;color:var(--text);font-family:var(--term);font-size:13px;cursor:pointer"><x-import component-from-global-scope="hq-icon" name="{{ n.id }}" size="16" hint-size="16px,16px"></x-import><span>{{ n.label }}</span></button>
       </sc-for>
+      <!-- v5: MAPS HQ (its own window) in the narrow layout --><button onClick="{{ mapv.open }}" title="{{ mapv.title }}" style="height:46px;display:flex;align-items:center;gap:8px;padding:0 12px;background:var(--ink);border:1px solid var(--frame);border-radius:8px;color:var(--text);font-family:var(--term);font-size:13px;cursor:pointer"><x-import component-from-global-scope="hq-icon" name="maps" size="16" hint-size="16px,16px"></x-import><span>MAPS HQ ↗</span></button>
     </div>
   </sc-if>
 `;

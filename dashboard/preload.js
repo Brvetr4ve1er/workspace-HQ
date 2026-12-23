@@ -274,6 +274,11 @@ contextBridge.exposeInMainWorld('hq', {
     read: (o) => ipcRenderer.invoke('hq:today:read', o),
   },
 
+  // MAPS HQ in its own window (IPC-CONTRACT hq:world:open; main window only, no arguments)
+  world: {
+    open: () => ipcRenderer.invoke('hq:world:open'),
+  },
+
   // Cosmos space (IPC-CONTRACT hq:cosmos:*). Intents and element ids only; paths come from main or from pathForFile (a dropped File).
   cosmos: {
     read: (opts) => ipcRenderer.invoke('hq:cosmos:read', opts),
