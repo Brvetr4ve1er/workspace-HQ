@@ -12,6 +12,12 @@ BREAKS: anything that changes the other lane's world (contract, files, hotkeys)
 
 ---
 
+## 2026-12-23 · FROM frontend (the MAPS HQ row says its name at every window size) · claude/project-thread-e9jh0v
+DONE: under 1240 px, which includes the app's default 1180 px window, the side rail shows icons only, so the new row was an unnamed pin. It now keeps the words "MAPS HQ" under the pin and has an accent border. Checked by running the app's real `main.js` at its default size on Linux Electron 32: click, build, map on screen. Goldens: `mapv.style` only; template: one fragment.
+NOT VERIFIED: the owner's Windows PC; the full gate. IN-FLIGHT: none. ASKS: none. BREAKS: none.
+
+---
+
 ## 2026-12-23 · FROM frontend (MAPS HQ opens from the app) · claude/project-thread-e9jh0v
 DONE: owner asked for MAPS HQ to open directly from WorkspaceHQ. A MAPS HQ row under the sidebar's destinations (also in the narrow More sheet and Ctrl+K "Open MAPS HQ") opens the map in its own app window. NEW `dashboard/world-window.js` (`hq:world:open`, main window only; no preload, sandboxed, pinned to `/world/`), one line in `main.js`, `world.open` in the preload. It is a door to the existing map, not a new space: not in `NAV`, no number key, no new MCP tool. The map builds itself on the first press and after a pull that changed it (`npm ci` only when the lockfile changed, then `npm run build`; stamps `maps-hq/dist/.hq-build` and `maps-hq/node_modules/.hq-lock`; output in `data/world/build.log`). Main writes a `maps-hq` / `act` usage mark. IPC-CONTRACT and CONTRACT rows added.
 GOLDENS: golden-diff attributed before re-recording: `mapv` (new key) on every scenario and the palette's Commands group on the two empty-palette scenarios (the commands after "Open MAPS HQ" move down one, the fourth drops off the empty list). Template: two fragments, one button each.
