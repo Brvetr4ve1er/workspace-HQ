@@ -94,9 +94,10 @@ import tpl from './app.tpl.js';
 // 2026-12-06 Machine section (batch 12, dish 4): +2606 chars / +2608 bytes, one fragment (tpl/system.tpl.js): the Vitals chips become the lead rows (what can be acted on, each with its age; an sc-if on mlvv.hasLead) and a collapsed Readings block (a toggle button and an sc-if on mlvv.open), a line under the startup list naming the entries switched off in Task Manager (mlvv.hasStartupOff), and the unreadable line says plainly what is not measured. Nothing else moved; every value sits under ONE new key, mlvv (golden re-recorded; moved paths per scenario: mlvv, vitals (removed, dead), mdDiskNote (words), all attributed with tools/golden-diff.mjs).
 // 2026-12-06 Honest labels (batch 12, dish 6): +136 chars / +135 bytes, three fragments - the completion chip reads "estimate" instead of "est." (tpl/projects.tpl.js, tpl/project-page.tpl.js twice), the Home Portfolio line loses its "~N% avg est." (tpl/home.tpl.js), and the header level bar sits under sc-if !level.max with a "Top level reached" line under sc-if level.max (tpl/shell.tpl.js)
 // 2026-12-23 MAPS HQ row: +1190 chars / +1194 bytes, two fragments - one button under the side rail's destinations (tpl/shell.tpl.js) and one at the end of the narrow More sheet (tpl/nav-bottom.tpl.js), both bound to mapv; nothing else moved
-const SHA256 = '09a1b370d24d975fb954086acb41b0df7c15bb81350a5f826f5372bff5880907';
-const LENGTH = 550684;        // tpl.length (UTF-16 code units)
-const UTF8_BYTES = 551399;    // Buffer.byteLength(tpl, 'utf8')
+// 2026-12-23 MAPS HQ row readable in the icon-only rail: +367 chars / +367 bytes, one fragment (tpl/shell.tpl.js): the words MAPS HQ under the pin when the rail has no labels, the arrow only when it has
+const SHA256 = 'c75ed7d358e96afbc5faa50ea77870711cafc0b134381f5141007441eea28f7c';
+const LENGTH = 551051;        // tpl.length (UTF-16 code units)
+const UTF8_BYTES = 551766;    // Buffer.byteLength(tpl, 'utf8')
 
 test('app.tpl.js default export is identical to the recorded template', () => {
   assert.equal(typeof tpl, 'string', 'app.tpl.js must default-export the template string');

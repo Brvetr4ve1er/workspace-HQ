@@ -85,9 +85,10 @@ export default String.raw`<div data-hq-theme="{{ themeName }}" data-hq-skin="{{ 
         </sc-for>
         <!-- v5: MAPS HQ is its own window, not a destination: no number key, never the current page -->
         <button onClick="{{ mapv.open }}" title="{{ mapv.title }}" style="{{ mapv.style }}" style-hover="color:var(--text);transform:translateX(2px)">
-          <span style="font-family:var(--term);font-size:11px;color:var(--faint);width:10px;flex:0 0 auto">↗</span>
+          <sc-if value="{{ L.railLabels }}" hint-placeholder-val="{{ true }}"><span style="font-family:var(--term);font-size:11px;color:var(--faint);width:10px;flex:0 0 auto">↗</span></sc-if>
           <span style="width:24px;display:flex;justify-content:center;flex:0 0 auto"><x-import component-from-global-scope="hq-icon" name="maps" size="17" hint-size="17px,17px"></x-import></span>
           <sc-if value="{{ L.railLabels }}" hint-placeholder-val="{{ true }}"><span style="flex:1 1 auto">MAPS HQ</span></sc-if>
+          <!-- v5: the icon-only rail (windows under 1240 px, the app's own default size) keeps the words: a pin alone was not found --><sc-if value="{{ !L.railLabels }}" hint-placeholder-val="{{ false }}"><span style="font-size:11px;line-height:1;white-space:nowrap">MAPS HQ</span></sc-if>
         </button>
         <div style="flex:1 1 auto;min-height:12px"></div>
         <button onClick="{{ openCheat }}" title="Keyboard shortcuts · ?" style="display:flex;align-items:center;gap:8px;height:36px;padding:0 10px;background:transparent;border:1px dashed var(--frame);color:var(--faint);font-family:var(--term);font-size:13px;cursor:pointer" style-hover="color:var(--text);border-color:var(--frame-hi)"><span style="font-family:var(--term);font-size:11px;letter-spacing:.02em;text-transform:lowercase;font-weight:500">?</span><sc-if value="{{ L.railLabels }}" hint-placeholder-val="{{ true }}"><span>Shortcuts</span></sc-if></button>
