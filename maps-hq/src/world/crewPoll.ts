@@ -6,7 +6,7 @@ import type { Crew, Rev } from './crew';
 
 export const BACKOFF_MIN_MS = 2_000;
 export const BACKOFF_MAX_MS = 30_000;
-/** The bridge allows 3 600 polls an hour: a busy crew must not make the page ask more than once a second. */
+/** A busy crew must not make the page ask more than once a second. The bridge's hourly cap counts on this gap. */
 export const MIN_GAP_MS = 1_100;
 /** The bridge answers within 25 s. Much longer means the connection is dead. */
 export const HANG_MS = 40_000;

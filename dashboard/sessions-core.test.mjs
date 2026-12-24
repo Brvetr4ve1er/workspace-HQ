@@ -343,9 +343,9 @@ test('applyLive: a permission ask is said as known, blocks Resume, and never mut
   const b = stuck(2 * MIN + 1000), o = over(b, lv('waiting', 2 * MIN, { asking: true }));
   const s = o.sessions[0];
   assert.equal(s.state, 'waiting-tool'); assert.equal(s.live, 'permission'); assert.equal(s.liveSince, at(2 * MIN));
-  assert.equal(s.sentence, 'Waiting for your permission since 2 min ago');
-  assert.equal(s.canResume, false); assert.match(s.why, /waiting for your permission/);
-  assert.equal(over(b, lv('waiting', 5e3)).sessions[0].sentence, 'Waiting for your permission, just asked');
+  assert.equal(s.sentence, 'Asked for your permission 2 min ago. If you said yes in its window, it is running');
+  assert.equal(s.canResume, false); assert.match(s.why, /asked for your permission/);
+  assert.equal(over(b, lv('waiting', 5e3)).sessions[0].sentence, 'Asked for your permission just now');
   assert.equal(o.counts.waiting, 1); assert.equal(o.counts.week, b.counts.week);
   assert.notEqual(C.boardSignature(o), C.boardSignature(b));
 });
@@ -358,9 +358,9 @@ test('applyLive: a question to the owner', () => {
 
 test('applyLive: every working word turns the old guess into running and moves the counts', () => {
   for (const d of ['thinking', 'reading', 'typing', 'running', 'testing']) {
-    const o = over(stuck(), lv(d, 40 * MIN)), s = o.sessions[0];
+    const o = over(stuck(), lv(d, 10 * MIN)), s = o.sessions[0];
     assert.equal(s.state, 'running'); assert.equal(s.live, 'working'); assert.equal(s.canResume, false);
-    assert.equal(s.sentence, 'working now · this step started 40 min ago');
+    assert.equal(s.sentence, 'working now · this step started 10 min ago');
     assert.ok(!('lastTool' in s) && !('liveSince' in s));
     assert.equal(o.counts.running, 1); assert.equal(o.counts.waiting, 0);
   }
@@ -417,4 +417,10 @@ test('applyLive: the newest of two entries counts; a changed board carries now, 
   kept.sessions[0].why = 'the Hub is down';
   const o = C.applyLive(kept, [lv('running', 0)], NOW + 7);
   assert.equal(o.generatedAt, kept.generatedAt); assert.equal(o.sessions[0].why, 'the Hub is down');
+});
+
+test('applyLive: a tool with no word for 15 minutes keeps the transcript\'s careful card', () => {
+  const b = stuck();
+  assert.equal(over(b, lv('running', 20 * MIN)), b);
+  assert.equal(over(b, lv('running', 5 * MIN)).sessions[0].state, 'running');
 });

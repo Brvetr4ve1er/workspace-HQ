@@ -40,11 +40,13 @@ function visible(text) {
     .replace(ODD, code)
     .replace(/ {2,}/g, (m) => (m.length > SPACES_MAX ? `‹${m.length} spaces›` : m))
     .replace(/\n(?:[ ]*\n){2,}/g, (m) => `\n‹${m.split('\n').length - 1} line breaks›\n`)
-    .replace(/ +$/gm, (m) => (m.length === 1 ? '‹space›' : `‹${m.length} spaces›`));
+    .replace(/ +$/gm, spelled);
 }
 
 // columns: East Asian wide characters and emoji take two
 const width = (c) => (c.codePointAt(0) >= 0x1100 && !/[\u2010-\u2027\u2030-\u205e\u20a0-\u20bf]/.test(c) ? 2 : 1);
+// A space at a cut would be lost to the eye, and one space can turn one folder into two: it is written out.
+const spelled = (m) => (m.length === 1 ? '‹space›' : `‹${m.length} spaces›`);
 function rowsOf(line) {
   const rows = [];
   let cur = '', w = 0;
@@ -58,7 +60,7 @@ function rowsOf(line) {
     cur += c; w += width(c);
   }
   rows.push(cur);
-  return rows.map((r, i) => (i ? '│ ↪ ' : '│ ') + r);
+  return rows.map((r, i) => (i ? '│ ↪ ' + r.replace(/^ +/, spelled) : '│ ' + r)).map((r, i) => (i < rows.length - 1 ? r.replace(/ +$/, spelled) : r));
 }
 
 const oneLine = (s) => visible(String(s == null ? '' : s)).replace(/\n/g, '‹U+000A›');

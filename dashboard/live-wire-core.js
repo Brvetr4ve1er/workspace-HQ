@@ -132,13 +132,16 @@ function reduce(state, raw, now) {
   }
 
   const finished = event === 'PostToolUse' || event === 'PostToolUseFailure';
-  if (finished && ih) s.asks = s.asks.filter((a) => a.ih !== ih);
+  if (finished && ih) {   // one end closes one ask: two helpers may ask for the same thing
+    const same = s.asks.findIndex((a) => a.ih === ih && a.agent === agent), i = same >= 0 ? same : s.asks.findIndex((a) => a.ih === ih);
+    if (i >= 0) s.asks.splice(i, 1);
+  }
   if (event === 'PermissionRequest') {
     const question = isQuestion(tool);
     if (question && !agent) s.base = 'question';
     else if (!s.asks.some((a) => a.ref === raw.ask)) {
       if (!agent) s.base = doingOf(tool, ev.hint);
-      s.asks.push({ ref: raw.ask, tool, since: now, ih, main: !agent, held: raw.held !== false && !question, after: doingOf(tool, ev.hint) });
+      s.asks.push({ ref: raw.ask, tool, since: now, ih, main: !agent, agent, project: s.project, held: raw.held !== false && !question, after: doingOf(tool, ev.hint) });
     }
   } else if (!agent) {
     if (event === 'SessionStart') {
@@ -146,7 +149,7 @@ function reduce(state, raw, now) {
     } else if (event === 'UserPromptSubmit' || event === 'Stop') {
       s.base = event === 'Stop' ? 'done' : 'thinking';
       s.stoppedAt = event === 'Stop' ? now : null;
-      s.asks = [];
+      s.asks = s.asks.filter((a) => !a.main);   // a background helper may still be asking
       s.calls.clear();
     } else if (event === 'PreToolUse') {
       const at = ih === undefined ? undefined : s.early.get(ih);
@@ -175,6 +178,7 @@ function closeAsk(state, ref, now, how) {
     else {
       s.asks.splice(i, 1);
       if (ask.main && how === 'allow') s.base = ask.after;
+      if (ask.main && how === 'gone') { s.base = 'done'; s.calls.delete(ask.ih); }   // Esc in the terminal: the turn stopped, and no hook says so
       if (ask.main && how === 'deny') { s.base = 'thinking'; s.calls.delete(ask.ih); }
     }
     return withSession(state, settle(s, now));
@@ -219,7 +223,7 @@ function live(state, now) {
 function findAsk(state, ref) {
   for (const s of state.sessions.values()) {
     const a = s.asks.find((x) => x.ref === ref);
-    if (a) return { ref: a.ref, tool: a.tool, since: a.since, held: a.held, session: s.ref, project: s.project };
+    if (a) return { ref: a.ref, tool: a.tool, since: a.since, held: a.held, session: s.ref, project: a.project };   // the project it was asked in: a later event cannot rename it
   }
   return null;
 }

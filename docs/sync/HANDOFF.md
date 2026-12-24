@@ -12,6 +12,15 @@ BREAKS: anything that changes the other lane's world (contract, files, hotkeys)
 
 ---
 
+## 2026-12-24 · FROM frontend (Live wire: Claude sessions live on the map, approve once, act in place) · claude/project-thread-q2v9tx
+DONE: stage 1 of the plan. Claude Code hooks (the OWNER installs them: `node tools/live-wire.mjs`, undo `--remove`) run a silent relay (`tools/live-wire-send.mjs`) to `/live/event` and `/live/ask` on the bridge; `dashboard/live-wire.js` + `live-wire-core.js` keep the state in memory only. MAPS HQ draws one crew member per session; a permission ask can be denied from the map, or approved ONLY in a native dialog that shows the exact input (`live-confirm.js`). `world-act.js`: Set aside, Quest done, Open workspace from the map. The Sessions board and the Brief's waiting row use the live state when there is one. CONTRACT "Live wire", IPC-CONTRACT, README.
+REVIEW: 8 findings, all fixed with tests (project name could be switched under an open ask; a yes given in the terminal looked like still waiting; Esc looked like running; a helper's ask dropped at Stop; a space hidden at a line cut; and three smaller).
+CHECKED: real Claude Code 2.1.358 on Linux against a fake API, through the real relay, bridge and map: approve from the map, Esc in the terminal, app closed.
+NOT VERIFIED: Windows, the native dialog itself (a scripted stand-in pressed the button), sound, the crew on Google 3D, the full gate.
+IN-FLIGHT: none. ASKS: none. BREAKS: none without the hooks (additive).
+
+---
+
 ## 2026-12-23 · FROM frontend (MAPS HQ opens from the app) · claude/project-thread-e9jh0v
 DONE: owner asked for MAPS HQ to open directly from WorkspaceHQ. A MAPS HQ row under the sidebar's destinations (also in the narrow More sheet and Ctrl+K "Open MAPS HQ") opens the map in its own app window. NEW `dashboard/world-window.js` (`hq:world:open`, main window only; no preload, sandboxed, pinned to `/world/`), one line in `main.js`, `world.open` in the preload. It is a door to the existing map, not a new space: not in `NAV`, no number key, no new MCP tool. The map builds itself on the first press and after a pull that changed it (`npm ci` only when the lockfile changed, then `npm run build`; stamps `maps-hq/dist/.hq-build` and `maps-hq/node_modules/.hq-lock`; output in `data/world/build.log`). Main writes a `maps-hq` / `act` usage mark. IPC-CONTRACT and CONTRACT rows added.
 GOLDENS: golden-diff attributed before re-recording: `mapv` (new key) on every scenario and the palette's Commands group on the two empty-palette scenarios (the commands after "Open MAPS HQ" move down one, the fourth drops off the empty list). Template: two fragments, one button each.

@@ -26,7 +26,7 @@ export const DOING_LABEL: Record<Doing, string> = {
 };
 /** A whole sentence for the card. */
 export const DOING_WORDS: Record<Doing, string> = {
-  waiting: 'Stopped until you say yes or no.',
+  waiting: 'Asked for your yes or no. If you already answered in its terminal, it is running.',
   question: 'Asked you something. Answer in its terminal.',
   thinking: 'Working out what to do next.',
   reading: 'Reading files.',

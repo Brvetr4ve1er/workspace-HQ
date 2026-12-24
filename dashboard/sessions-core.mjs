@@ -310,6 +310,7 @@ function limitNotices(turns, now, weekMs) {
 }
 
 // ---------------------------------------------------------------- the Live wire overlay
+export const LIVE_SILENT_MS = 15 * 60e3;
 const LIVE_WORK = new Set(['thinking', 'reading', 'typing', 'running', 'testing']);
 
 /** What a live entry means for a card. An unknown or quiet entry means nothing. */
@@ -322,7 +323,7 @@ export function liveKind(e) {
 }
 
 export const LIVE_NO_RESUME = {
-  permission: 'it is waiting for your permission: answer it in its own window',
+  permission: 'it asked for your permission: answer it in its own window',
   question: 'it asked you something: answer it in its own window',
   working: 'it is working right now',
 };
@@ -350,12 +351,14 @@ function liveCard(s, e, now) {
     if (o.canResume) delete o.why; else o.why = rr.why || 'wait until its transcript has caught up';
     return o;
   }
+  // a tool this long without a word may be a prompt no hook reports: the transcript's careful words stay
+  if (kind === 'working' && s.state === 'waiting-tool' && (e.doing === 'running' || e.doing === 'testing') && now - at >= LIVE_SILENT_MS) return s;
   if (kind === 'working') {
     if (s.state !== 'running') become('running', 'working now' + (now - since >= RUNNING_MS ? ' · this step started ' + ago(since, now) : ''));
     delete o.lastTool;
   } else {
     const age = ago(since, now);
-    become('waiting-tool', kind === 'question' ? 'Asked you something, waiting for your answer' : 'Waiting for your permission' + (age === 'just now' ? ', just asked' : ' since ' + age));
+    become('waiting-tool', kind === 'question' ? 'Asked you something, waiting for your answer' : 'Asked for your permission ' + age + (age === 'just now' ? '' : '. If you said yes in its window, it is running'));
     o.liveSince = iso(since);
   }
   o.canResume = false; o.why = LIVE_NO_RESUME[kind];

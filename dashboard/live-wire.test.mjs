@@ -157,7 +157,7 @@ test('the caller going away drops the ask', async () => {
   await until(() => !shownAsk(), 'dropped');
   assert.equal(wire.askOf(ref), null);
   assert.equal(wire.answer(ref, 'allow'), false);
-  assert.equal(wire.crew().sessions[0].doing, 'running');
+  assert.equal(wire.crew().sessions[0].doing, 'done');
 });
 
 test('after the hold time the answer is null; the session is still waiting in its terminal', async () => {

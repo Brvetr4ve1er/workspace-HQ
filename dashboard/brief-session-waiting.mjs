@@ -18,7 +18,7 @@ import { KEYS } from './brief-act-core.mjs';
 import { WAITING_MAX_MS } from './sessions-core.mjs';
 
 export const WAIT_MIN_MS = 15 * 60e3;
-export const ASKED_MIN_MS = 60e3;   // a known question to the owner: one minute is enough to say so
+export const ASKED_MIN_MS = 60e3;   // a question to the owner: one minute is enough to say so
 export { WAITING_MAX_MS };
 
 const arr = (x) => (Array.isArray(x) ? x : []);
@@ -36,6 +36,8 @@ function span(ms) {
   return h + ' h' + (r ? ' ' + r + ' min' : '');
 }
 
+// A question's answer is reported. A permission given in the terminal is not (Claude Code has no hook for it), so that row waits as long as a guess and claims only the ask.
+const minWait = (c) => (c.live === 'question' ? ASKED_MIN_MS : WAIT_MIN_MS);
 const asked = (c) => c.live === 'permission' || c.live === 'question';
 const waitingSince = (c) => (asked(c) ? msOf(c.liveSince) : null) ?? msOf(c.lastAt);
 
@@ -46,7 +48,7 @@ export function waitingCards(board, now) {
   return arr(board.sessions)
     .filter((c) => isObj(c) && c.state === 'waiting-tool' && typeof c.id === 'string' && c.id && (!c.live || asked(c)))
     .map((c) => ({ c, at: waitingSince(c) }))
-    .filter((x) => x.at !== null && t - x.at >= (asked(x.c) ? ASKED_MIN_MS : WAIT_MIN_MS) && t - x.at <= WAITING_MAX_MS)
+    .filter((x) => x.at !== null && t - x.at >= minWait(x.c) && t - x.at <= WAITING_MAX_MS)
     .sort((a, b) => (asked(b.c) - asked(a.c)) || (a.at - b.at) || (a.c.id < b.c.id ? -1 : a.c.id > b.c.id ? 1 : 0))
     .map((x) => x.c);
 }
@@ -59,12 +61,12 @@ export const SESSION_WAITING_FN = {
     const top = hits[0];
     const waited = span(now - waitingSince(top));
     const proj = isObj(top.project) ? name(top.project.name, '') : '';
-    const known = { permission: ' is waiting for your permission', question: ' is waiting for your answer' }[top.live];
+    const known = { permission: ' asked for your permission ' + waited + ' ago', question: ' is waiting for your answer (' + waited + ')' }[top.live];
     return {
       key: KEYS.sessionWaiting(top.id, top.lastAt),
       severity: 'med',
-      text: (proj ? proj + ': a Claude session' : 'A Claude session') + (known ? known + ' (' + waited + ')' : ' has waited on a tool for ' + waited) + andMore(hits.length - 1, 'session'),
-      why: known ? 'Answer in its terminal, or press it on the map.' : 'It may be a long-running tool or a permission prompt. Check its own terminal window.',
+      text: (proj ? proj + ': a Claude session' : 'A Claude session') + (known || ' has waited on a tool for ' + waited) + andMore(hits.length - 1, 'session'),
+      why: top.live === 'question' ? 'Answer in its terminal.' : known ? 'If you already said yes in its terminal, it is running. If not, answer there.' : 'It may be a long-running tool or a permission prompt. Check its own terminal window.',
       source: 'claude-code',
       age: 'sessions board',
       action: { kind: 'go', tab: 'claude', sub: 'sessions' },

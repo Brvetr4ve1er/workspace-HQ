@@ -83,3 +83,13 @@ test('Open workspace asks first, and only its second button opens', async () => 
   assert.match(dialog.seen[0].message, /Lamp‹U\+202E› Shop/);
   assert.equal(await create({ dialog: answering(0) }).confirmOpen({ name: 'x' }), 'left');
 });
+
+test('a space at a cut is written out: one folder and two folders never look alike', () => {
+  const d = 'd'.repeat(400);
+  for (let n = 40; n < 120; n++) {
+    const a = 'rm -rf /srv/' + d.slice(0, n), one = describe(bash(a + 'build')).detail, two = describe(bash(a + ' build')).detail;
+    const flat = (t) => t.replace(/\n│ ↪ /g, '');
+    assert.notEqual(flat(one).replace(/ +/g, ''), flat(two).replace(/(?<=d) (?=b)/, '‹space›').replace(/ +/g, ''));
+    assert.ok(!/ \n│ ↪|\n│ ↪  /.test(two), 'no bare space beside a cut');
+  }
+});

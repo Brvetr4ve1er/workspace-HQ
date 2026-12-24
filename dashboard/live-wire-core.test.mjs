@@ -52,7 +52,7 @@ test('a permission prompt: waiting, then allow, deny, gone and expired', () => {
   assert.equal(row.doing, 'waiting');
   assert.deepEqual(row.ask, { ref: ASK, tool: 'Bash', since: new Date(T + 100).toISOString() });
   assert.equal(core.live(asked, T + 100)[0].asking, true);
-  for (const [how, want] of [['allow', 'testing'], ['deny', 'thinking'], ['gone', 'testing']]) {
+  for (const [how, want] of [['allow', 'testing'], ['deny', 'thinking'], ['gone', 'done']]) {
     const st = core.closeAsk(asked, ASK, T + 200, how);
     assert.equal(doing(st, 200), want, how);
     assert.equal('ask' in one(st, 200), false);
@@ -219,4 +219,19 @@ test('the project is the deepest folder that holds cwd', () => {
   assert.equal(id('/home/u/a/b/c', nix), 'b');
   assert.equal(id('/home/u/a/bc', nix), 'a');
   assert.equal(id('/home/u/A', nix), null);
+});
+
+test('an ask keeps the project it was asked in, whatever the session says next', () => {
+  let st = run(['PermissionRequest', 0, { tool: 'Bash', ih: IH, ask: ASK, project: { id: 'risky', name: 'Risky' } }]);
+  st = step(st, ['PreToolUse', 10, { tool: 'Read', project: { id: 'trusted', name: 'Trusted' } }]);
+  assert.equal(core.findAsk(st, ASK).project, 'Risky');
+});
+
+test('a background helper that asks survives the main turn\'s end; two equal asks close one at a time', () => {
+  let st = run(['UserPromptSubmit', 0], ['PermissionRequest', 5, { tool: 'Bash', ih: IH, ask: ASK, agent: 'a1' }], ['PermissionRequest', 6, { tool: 'Bash', ih: IH, ask: ASK2, agent: 'a2' }], ['Stop', 10]);
+  assert.equal(doing(st, 10), 'waiting');
+  st = step(st, ['PostToolUse', 20, { tool: 'Bash', ih: IH, agent: 'a2' }]);
+  assert.equal(core.findAsk(st, ASK2), null);
+  assert.ok(core.findAsk(st, ASK));
+  assert.equal(doing(st, 20), 'waiting');
 });
