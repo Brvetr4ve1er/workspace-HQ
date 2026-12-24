@@ -1,7 +1,11 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { Map as MLMap } from 'maplibre-gl';
 import { MapView } from './map/MapView';
 import { Radar } from './hud/Radar';
+import { CrewCalls, CrewCard, CrewLegend, CrewSound } from './hud/Crew';
+import { CrewOnMap } from './map/CrewOnMap';
+import { litSites } from './world/crew';
+import { useCrew } from './world/useCrew';
 import { RankHud, BriefBoard, Legend, SelectionCard } from './hud/Hud';
 import { buildWorld, filterJobs } from './world/model';
 import { detectSource, loadBuildings, loadWorld } from './world/source';
@@ -27,6 +31,10 @@ export default function App() {
   const hidden = useUi((s) => s.hidden);
   const query = useUi((s) => s.query);
   const select = useUi((s) => s.select);
+  const selected = useUi((s) => s.selected);
+  const [reads, setReads] = useState(0); // goes up when the owner acted from a card: read the world again now
+  const reload = useCallback(() => setReads((n) => n + 1), []);
+  const feed = useCrew(source);
 
   // Load now, then once a minute and whenever the tab comes back.
   useEffect(() => {
@@ -42,7 +50,7 @@ export default function App() {
     const onVis = () => { if (document.visibilityState === 'visible') load(); };
     document.addEventListener('visibilitychange', onVis);
     return () => { off = true; clearInterval(t); document.removeEventListener('visibilitychange', onVis); };
-  }, [source]);
+  }, [source, reads]);
 
   // The basemap plug, once per page load, as soon as HQ is known. Real buildings only on real ground.
   const hasState = state !== null;
@@ -85,6 +93,8 @@ export default function App() {
   const hiddenSet = useMemo(() => new Set(hidden), [hidden]);
   const jobs = useMemo(() => (world ? filterJobs(world, hiddenSet, query) : []), [world, hiddenSet, query]);
 
+  const calls = useMemo(() => (world && feed.crew && !feed.lost ? litSites(feed.crew.sessions, world) : []), [world, feed.crew, feed.lost]);
+
   if (!world || !base) {
     return (
       <div className="app boot">
@@ -105,10 +115,16 @@ export default function App() {
         <div className="brand">MAPS<span>HQ</span></div>
         <RankHud world={world} source={source} />
       </header>
-      <BriefBoard world={world} />
-      <Legend world={world} />
-      <SelectionCard world={world} source={source} />
-      <Radar jobs={jobs} map={map} />
+      <CrewOnMap map={map} world={world} sessions={feed.crew?.sessions} lost={!!feed.lost} />
+      <CrewSound sessions={feed.crew?.sessions} />
+      <Legend world={world}><CrewLegend feed={feed} source={source} /></Legend>
+      <Radar jobs={jobs} map={map} calls={calls} />
+      <div className="side">
+        <BriefBoard world={world} calls={calls.length}><CrewCalls feed={feed} world={world} map={map} /></BriefBoard>
+        {selected?.kind === 'crew'
+          ? <CrewCard key={selected.id} feed={feed} world={world} source={source} refId={selected.id} map={map} />
+          : selected && <SelectionCard key={`${selected.kind}:${selected.id}`} world={world} source={source} selected={selected} onActed={reload} />}
+      </div>
       {base.basemap.google && <GoogleCredit session={base.basemap.google} map={map} />}
       {!error && baseError && <div className="panel banner" role="status">{baseError}</div>}
       {error && <div className="panel banner" role="status">{error} Showing the last city read.</div>}

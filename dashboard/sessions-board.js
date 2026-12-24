@@ -2,8 +2,10 @@
 // each one stopped, this week's limit stops, one-click Resume. No new data file: it reads the Claude Hub index (which watches
 // ~/.claude/projects) and, for the Codex lane, ~/.codex/session_index.jsonl (titles and times only, no transcripts).
 //
-//   create({ hub, now?, env?, fsApi?, claudeHome?, codexHome? }) → { poll(), read(), openTarget(id), stop() }
-//   init({ ipcMain, app, hub, getWins, shell, appLog?, repoRoot, intervalMs?, now?, env?, spawn? }) → the same + { resumer }
+//   create({ hub, now?, env?, fsApi?, claudeHome?, codexHome?, live? }) → { poll(), overlay(), liveRefusal(id), read(), openTarget(id), stop() }
+//   init({ ipcMain, app, hub, getWins, shell, appLog?, repoRoot, intervalMs?, now?, env?, spawn?, live? }) → the same + { resumer, tick }
+//     live: () => [{ sessionId, projectId, doing, since, lastAt, asking }]  (dashboard/live-wire.js live(); absent = the board as it always was)
+//     tick(): call it on every live change. While the Hub's answer is fresh it only lays the live state over it again, no Hub call
 //     IPC: hq:sessions-board:read → { board } | { error }
 //          hq:sessions-board:resume (id, { say? }) → { ok } | { error }    (dashboard/claude-resume.js owns every refusal)
 //          hq:sessions-board:open-folder (id) → { ok } | { error }        (only the cwd of a session that is on the board)
@@ -12,6 +14,7 @@
 // Every 30 s: listConversations({source:'code', since: now − 7 d, limit: 40}) and listProjects once; getConversation(limit 30) only
 // for rows whose last_at changed (cached by id and last_at). The classification (dashboard/sessions-core.mjs, pure) is redone
 // on every tick from the cached turns, so a session that went quiet since the last Hub change is noticed without a Hub call.
+// The Live wire (sessions-core.mjs applyLive) is laid over a copy: the Hub's own board (lastBase, lastGood) is never changed by it.
 // A Hub error never blanks the board: it keeps the last sessions, marks them read-only and says when they are from.
 const fs = require('node:fs');
 const os = require('node:os');
@@ -32,11 +35,11 @@ const isoOf = (v) => {
   return Number.isFinite(ms) ? new Date(ms).toISOString() : null;
 };
 
-function create({ hub, now = () => Date.now(), env = process.env, fsApi = fs, claudeHome, codexHome } = {}) {
+function create({ hub, now = () => Date.now(), env = process.env, fsApi = fs, claudeHome, codexHome, live } = {}) {
   const home = () => claudeHome || env.HQ_CLAUDE_HOME || path.join(os.homedir(), '.claude');
   const cHome = () => codexHome || env.HQ_CODEX_HOME || path.join(os.homedir(), '.codex');
   const turnCache = new Map();        // conversation id -> { lastAt, turns }
-  let lastBoard = null, lastGood = null, polling = null;
+  let lastBoard = null, lastBase = null, polledAt = -Infinity, lastGood = null, polling = null;   // lastBase: as the Hub tells it; lastBoard: with the Live wire over it
   let cwds = new Map();               // session uuid -> cwd (private: never in the board)
   const stats = { listCalls: 0, projectCalls: 0, convCalls: 0, codexReads: 0 };
   let codexCache = { mtimeMs: null, size: null, value: null };
@@ -132,11 +135,34 @@ function create({ hub, now = () => Date.now(), env = process.env, fsApi = fs, cl
 
   function poll() {
     if (polling) return polling;
-    polling = compute().then((b) => { lastBoard = b; return b; }).finally(() => { polling = null; });
+    polling = compute().then((b) => { lastBase = b; polledAt = now(); return overlay(); }).finally(() => { polling = null; });
     return polling;
   }
+  const liveNow = () => { try { const l = typeof live === 'function' ? live() : null; return Array.isArray(l) ? l : []; } catch { return []; } };
+  /** The last Hub answer with the live state of this moment over it. No Hub call; null before the first poll. */
+  async function overlay() {
+    if (!lastBase) return null;
+    if (typeof live !== 'function') { lastBoard = lastBase; return lastBoard; }
+    const L = await core();
+    const t = now(), b = L.applyLive(lastBase, liveNow(), t);
+    // a live state that ended is a change too: the renderer memoizes the timeline on generatedAt, so the plain board gets a new time as well
+    lastBoard = b === lastBase && b.state === 'ok' && b.generatedAt !== new Date(t).toISOString() ? { ...b, generatedAt: new Date(t).toISOString() } : b;
+    return lastBoard;
+  }
+  const hubFresh = () => !!lastBase && now() - polledAt < POLL_MS;
+  /** Why this session must not be resumed right now, from the Live wire alone, or null. A second claude on one transcript damages it. */
+  async function liveRefusal(id) {
+    const L = await core();
+    const bare = typeof id === 'string' ? id.replace(/^code:/, '') : '';
+    const e = bare ? liveNow().filter((x) => x && x.sessionId === bare).sort((a, b) => (Date.parse(b.lastAt) || 0) - (Date.parse(a.lastAt) || 0))[0] : null;
+    if (!e) return null;
+    const b = await overlay();
+    const card = b && b.sessions.find((s) => s.id === bare);
+    const why = L.LIVE_NO_RESUME[card ? card.live : L.liveKind(e)];   // on the board the card has weighed the entry against its transcript
+    return why ? 'not resumed: ' + why : null;
+  }
   async function read() {
-    try { return { board: lastBoard || (await poll()) }; } catch (e) { return { error: msg(e) }; }
+    try { return { board: (await overlay()) || (await poll()) }; } catch (e) { return { error: msg(e) }; }
   }
 
   // the cwd of a session that is on the board — nothing else can be opened
@@ -151,19 +177,19 @@ function create({ hub, now = () => Date.now(), env = process.env, fsApi = fs, cl
     return { cwd };
   }
 
-  return { poll, read, openTarget, stats, _board: () => lastBoard, stop() { turnCache.clear(); } };
+  return { poll, overlay, hubFresh, liveRefusal, read, openTarget, stats, _board: () => lastBoard, stop() { turnCache.clear(); } };
 }
 
-function init({ ipcMain, app, hub, getWins, shell, appLog, repoRoot, intervalMs = POLL_MS, now, env = process.env, spawn, onBoard } = {}) {
-  const board = create({ hub, now, env });
+function init({ ipcMain, app, hub, getWins, shell, appLog, repoRoot, intervalMs = POLL_MS, now, env = process.env, spawn, onBoard, live } = {}) {
+  const board = create({ hub, now, env, live });
   const log = (line) => { try { if (typeof appLog === 'function') appLog(line); } catch { /* logging never fails a handler */ } };
   const resumer = require('./claude-resume').init({ hub, app, repoRoot, env, ...(spawn ? { spawn } : {}), ...(now ? { now } : {}), log });
   const clock = typeof now === 'function' ? now : () => Date.now();
   let sig = null, pushedAt = -Infinity;
-  const tick = async () => {
+  const refresh = async (askHub) => {
     try {
       const L = await core();
-      const b = await board.poll();
+      const b = await (askHub ? board.poll() : board.overlay());
       const s = L.boardSignature(b);
       if (typeof onBoard === 'function') { try { onBoard(b); } catch { /* a listener never fails the board */ } }   // additive: lets the Brief re-run when a session starts waiting
       // The renderer measures every age, the 2 h Home window and the 24 h window from board.generatedAt, which the signature ignores:
@@ -176,10 +202,15 @@ function init({ ipcMain, app, hub, getWins, shell, appLog, repoRoot, intervalMs 
       }
     } catch (e) { log('[sessions-board] poll failed · ' + msg(e)); }
   };
+  const poll = () => refresh(true);   // the 30 s timer always asks the Hub
+  const tick = () => refresh(typeof live !== 'function' || !board.hubFresh());
   ipcMain.handle('hq:sessions-board:read', () => board.read());
   ipcMain.handle('hq:sessions-board:resume', async (_e, id, opts) => {
-    try { return await resumer.resume(id, { say: opts && typeof opts === 'object' ? opts.say : undefined }); }
-    catch (e) { return { error: msg(e) }; }
+    try {
+      const no = typeof live === 'function' ? await board.liveRefusal(id) : null;
+      if (no) return { error: no };
+      return await resumer.resume(id, { say: opts && typeof opts === 'object' ? opts.say : undefined });
+    } catch (e) { return { error: msg(e) }; }
   });
   const openFolder = async (id) => {
     const t = board.openTarget(id);
@@ -188,9 +219,9 @@ function init({ ipcMain, app, hub, getWins, shell, appLog, repoRoot, intervalMs 
     catch (e) { return { error: msg(e) }; }
   };
   ipcMain.handle('hq:sessions-board:open-folder', (_e, id) => openFolder(id));
-  const timer = intervalMs > 0 ? setInterval(tick, intervalMs) : null;
+  const timer = intervalMs > 0 ? setInterval(poll, intervalMs) : null;
   if (timer && timer.unref) timer.unref();
-  tick();
+  poll();
   return { ...board, resumer, tick, openFolder, stop() { if (timer) clearInterval(timer); board.stop(); } };
 }
 

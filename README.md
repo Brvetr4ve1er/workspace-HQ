@@ -140,6 +140,19 @@ The data-export importers (claude.ai, ChatGPT, Instagram / Facebook ZIPs, the dr
 
 Test overrides: `HQ_CLAUDE_BIN` is the absolute path of the `claude` the in-app chat runs (tests and gates point it at the `dashboard/__fixtures__` fake via `make-fake-claude.mjs`; never spend real quota in a test).
 
+## Live Claude sessions (optional)
+
+Off until you switch it on. Claude Code then tells WorkspaceHQ, on this PC only, what each of your sessions is doing: working, finished, or waiting for your permission or your answer. The app never edits your Claude settings, so you run this once yourself:
+
+```powershell
+node tools/live-wire.mjs --dry-run   # what it would change
+node tools/live-wire.mjs             # add the hooks to ~/.claude/settings.json (a backup is made first)
+node tools/live-wire.mjs --status    # is it on?
+node tools/live-wire.mjs --remove    # take them out again
+```
+
+Claude sessions that are already open pick it up only when you restart them. If you move this folder, run it again. With the app closed the hooks do nothing and say nothing. Your prompts, Claude's answers and tool output are never sent; a permission request sends the tool's input so you can read it before you answer.
+
 ## Working on it
 
 Two Claude Code sessions share this repo, split into lanes: frontend and structure. Read `CLAUDE.md`

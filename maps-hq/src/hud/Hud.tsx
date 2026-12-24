@@ -1,10 +1,12 @@
-import { useState } from 'react';
+import { useRef, useState, type ReactNode } from 'react';
 import type { Job, World } from '../world/model';
 import { JOB_KINDS, JOB_LABEL, legendCounts } from '../world/model';
 import type { Source } from '../world/source';
 import { openInApp } from '../world/source';
 import { legendSvg } from '../map/markers';
-import { useUi, permalink } from '../ui/store';
+import { useUi, permalink, type Selection } from '../ui/store';
+import { ActButton } from './Act';
+import type { Act } from '../world/act';
 
 /** Rank, read from the app's own economy. The map never adds to it. */
 export function RankHud({ world, source }: { world: World; source: Source }) {
@@ -30,11 +32,11 @@ export function RankHud({ world, source }: { world: World; source: Source }) {
   );
 }
 
-/** The Brief's top rows, as the jobs board. Clicking one flies to it. */
-export function BriefBoard({ world }: { world: World }) {
+/** The Brief's top rows, as the jobs board. Clicking one flies to it. `calls`: how many sessions wait, whose lines are `children`. */
+export function BriefBoard({ world, calls = 0, children }: { world: World; calls?: number; children?: ReactNode }) {
   const select = useUi((s) => s.select);
   const rows = world.jobs.filter((j) => j.id.startsWith('brief:')).slice(0, 3);
-  if (!rows.length) return <div className="panel board"><div className="board-k">ALL CLEAR</div><div className="board-empty">The Brief has nothing for you.</div></div>;
+  if (!rows.length && !calls) return <div className="panel board"><div className="board-k">ALL CLEAR</div><div className="board-empty">The Brief has nothing for you.</div></div>;
   return (
     <div className="panel board">
       <div className="board-k">WHAT NEEDS YOU</div>
@@ -44,12 +46,13 @@ export function BriefBoard({ world }: { world: World }) {
           <span className="board-t">{j.title}</span>
         </button>
       ))}
+      {children}
     </div>
   );
 }
 
 /** MapGenie-style legend: groups with live counts, show all / hide all, search. */
-export function Legend({ world }: { world: World }) {
+export function Legend({ world, children }: { world: World; children?: ReactNode }) {
   const { hidden, toggleKind, showAll, hideAll, query, setQuery, legendOpen, setLegendOpen } = useUi();
   const counts = legendCounts(world.jobs);
   if (!legendOpen) return <button type="button" className="panel legend-tab" onClick={() => setLegendOpen(true)}>Legend</button>;
@@ -73,6 +76,7 @@ export function Legend({ world }: { world: World }) {
           </li>
         ))}
       </ul>
+      {children}
       <div className="legend-k sub">DISTRICTS</div>
       <ul className="legend-districts">
         {world.districts.map((d) => (
@@ -87,18 +91,35 @@ export function Legend({ world }: { world: World }) {
   );
 }
 
-/** One card for the selection: what, where, why, and the one verb. */
-export function SelectionCard({ world, source }: { world: World; source: Source }) {
-  const selected = useUi((s) => s.selected);
+/** What can be done to this thing from here, beside opening it. The app's own closed list (CONTRACT "/world/act"). */
+function actFor(job: Job | undefined, projectId: string | undefined): Act | null {
+  if (job?.settable && job.target?.kind === 'brief') return { verb: 'set-aside', ref: job.target.ref };
+  if (job?.id.startsWith('quest:') && job.target?.kind === 'quest') return { verb: 'quest-done', id: job.target.id };
+  return !job && projectId ? { verb: 'open-workspace', id: projectId } : null;
+}
+
+/** One card for the selection: what, where, why, the one verb, and the one act. Key it by the selection. */
+export function SelectionCard({ world, source, selected, onActed }: { world: World; source: Source; selected: Exclude<Selection, null | { kind: 'crew' }>; onActed: () => void }) {
   const select = useUi((s) => s.select);
   const [msg, setMsg] = useState<string | null>(null);
-  if (!selected) return null;
-
   const job: Job | undefined = selected.kind === 'job' ? world.jobs.find((j) => j.id === selected.id) : undefined;
   const bId = job?.projectId ?? (selected.kind === 'building' ? selected.id : null);
   const b = bId ? world.buildings.find((x) => x.projectId === bId) : undefined;
   const district = world.districts.find((d) => d.id === (job?.districtId ?? b?.districtId));
-  if (!job && !b) return null;
+  // a job that was just set aside or done leaves the map: its card stays with the app's line until it is closed
+  const title = useRef('');
+  if (job || b) title.current = job?.title ?? b!.name;
+  if (!job && !b) {
+    if (!msg || !title.current) return null;
+    return (
+      <section className="panel card" aria-label="Selection">
+        <button type="button" className="card-x" aria-label="Close" onClick={() => select(null)}>×</button>
+        <div className="card-kind">OFF THE MAP</div>
+        <h2 className="card-t">{title.current}</h2>
+        <div className="card-msg" role="status">{msg}</div>
+      </section>
+    );
+  }
 
   const act = async (target: NonNullable<Job['target']>) => {
     setMsg('Opening…');
@@ -109,11 +130,12 @@ export function SelectionCard({ world, source }: { world: World; source: Source 
     try { await navigator.clipboard.writeText(permalink(selected)); setMsg('Link copied (it never carries the key).'); } catch { setMsg('Could not copy.'); }
   };
   const p = b?.project;
+  const verb = actFor(job, b?.projectId);
   const others = b ? world.jobs.filter((j) => j.projectId === b.projectId && j.id !== job?.id) : [];
 
   return (
     <section className="panel card" aria-label="Selection">
-      <button type="button" className="card-x" aria-label="Close" onClick={() => { setMsg(null); select(null); }}>×</button>
+      <button type="button" className="card-x" aria-label="Close" onClick={() => select(null)}>×</button>
       {job ? (
         <>
           <div className={`card-kind u-${job.urgency}`}>{JOB_LABEL[job.kind].toUpperCase()}</div>
@@ -140,6 +162,7 @@ export function SelectionCard({ world, source }: { world: World; source: Source 
       <div className="card-actions">
         {job?.target && <button type="button" className="cta" onClick={() => act(job.target!)}>{job.verb}</button>}
         {!job && b && <button type="button" className="cta" onClick={() => act({ kind: 'project', id: b.projectId })}>Open project</button>}
+        {verb && <ActButton key={verb.verb} act={verb} source={source} onLine={setMsg} onDone={(r) => { if (r.ok) onActed(); }} />}
         <button type="button" className="btn" onClick={copy}>Copy link</button>
       </div>
       {msg && <div className="card-msg" role="status">{msg}</div>}
@@ -147,7 +170,7 @@ export function SelectionCard({ world, source }: { world: World; source: Source 
         <div className="card-more">
           <div className="legend-k sub">ALSO HERE</div>
           {others.slice(0, 6).map((j) => (
-            <button key={j.id} type="button" className={`board-row u-${j.urgency}`} onClick={() => { setMsg(null); select({ kind: 'job', id: j.id }); }}>
+            <button key={j.id} type="button" className={`board-row u-${j.urgency}`} onClick={() => select({ kind: 'job', id: j.id })}>
               <span className="board-dot" aria-hidden="true" /><span className="board-t">{j.title}</span>
             </button>
           ))}

@@ -93,7 +93,7 @@ test('empty inputs give an empty world, never a throw', () => {
 });
 
 // ---- the routes over a real server -------------------------------------------------------------------------------
-function setup() {
+function setup(extra = {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'world-'));
   const dataDir = path.join(dir, 'data');
   const worldRoot = path.join(dir, 'dist');
@@ -108,7 +108,7 @@ function setup() {
   fs.writeFileSync(path.join(dataDir, 'brief.json'), JSON.stringify(BRIEF));
   fs.writeFileSync(path.join(dataDir, 'world', 'pins.json'), JSON.stringify(PINS));
   const opened = [];
-  routes.setDeps({ dataDir, worldRoot, openAt: (r) => { opened.push(r); return true; }, now: () => NOW });
+  routes.setDeps({ dataDir, worldRoot, openAt: (r) => { opened.push(r); return true; }, now: () => NOW, ...extra });
   const server = http.createServer((req, res) => {
     const url = (req.url || '/').split('?')[0];
     const send = (code, obj) => { res.writeHead(code, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(obj)); };
@@ -222,4 +222,119 @@ test('caps: state 600 an hour, open 60 an hour', async () => {
     for (let i = 0; i < 61; i++) last = await call(s.port, 'POST', '/world/open', { headers: h, body: { target: { kind: 'project', id: 'old-thing' } } });
     assert.equal(last.status, 429);
   } finally { s.server.close(); }
+});
+
+// ---- the live wire -----------------------------------------------------------------------------------------------
+const ASK = { ref: 'abcdef012345', tool: 'Bash', input: { command: 'npm test' }, project: 'Lamp Shop', session: 's1' };
+function fakeLive() {
+  const f = {
+    rev: '5', ask: ASK, answers: [], waits: [], aborted: 0,
+    crew: () => ({ rev: f.rev, wired: true, sessions: [] }),
+    waitForChange: (since, ms, signal) => new Promise((resolve) => { f.waits.push({ since, ms, resolve }); signal.addEventListener('abort', () => { f.aborted++; resolve(f.crew()); }); }),
+    askOf: (ref) => (f.ask && ref === f.ask.ref ? f.ask : null),
+    answer: (ref, d) => { if (!f.askOf(ref)) return false; f.answers.push(d); f.ask = null; return true; },
+  };
+  return f;
+}
+const until = async (fn) => { for (let i = 0; i < 200 && !fn(); i++) await new Promise((r) => setTimeout(r, 5)); assert.ok(fn()); };
+const auth = () => ({ 'x-hq-world': routes.ensureKey(), 'sec-fetch-site': 'same-origin' });
+
+test('GET /world/crew: at once without or with another rev, held on the same rev, 400 on a bad one, quiet without the live wire', async () => {
+  const live = fakeLive(), s = await setup({ live });
+  try {
+    const h = auth();
+    assert.equal((await call(s.port, 'GET', '/world/crew')).status, 401);
+    assert.equal((await call(s.port, 'GET', '/world/crew', { headers: { ...h, 'sec-fetch-site': 'cross-site' } })).status, 403);
+    assert.equal((await call(s.port, 'GET', '/world/crew?since=%0a', { headers: h })).status, 400);
+    assert.deepEqual((await call(s.port, 'GET', '/world/crew', { headers: h })).json, { ok: true, crew: { rev: '5', wired: true, sessions: [] } });
+    assert.equal((await call(s.port, 'GET', '/world/crew?since=4', { headers: h })).json.crew.rev, '5');
+    assert.equal(live.waits.length, 0);
+    const held = call(s.port, 'GET', '/world/crew?since=5', { headers: h });
+    await until(() => live.waits.length === 1);
+    assert.deepEqual([live.waits[0].since, live.waits[0].ms, routes._polls()], ['5', 25000, 1]);
+    live.waits[0].resolve({ rev: '6', wired: true, sessions: [] });
+    assert.equal((await held).json.crew.rev, '6');
+    assert.equal(routes._polls(), 0);
+    routes.setDeps({ dataDir: s.dataDir, now: () => NOW });
+    assert.deepEqual((await call(s.port, 'GET', '/world/crew?since=0', { headers: h })).json.crew, { rev: '0', wired: false, sessions: [] });
+  } finally { s.server.close(); }
+});
+
+test('crew polls: a page that goes away releases its wait; at most 8 are held', async () => {
+  const live = fakeLive(), s = await setup({ live });
+  try {
+    const h = auth(), reqs = [];
+    for (let i = 0; i < routes.POLLS_MAX; i++) { const r = http.request({ host: '127.0.0.1', port: s.port, path: '/world/crew?since=5', headers: h }); r.on('error', () => {}); r.end(); reqs.push(r); }
+    await until(() => live.waits.length === 8);
+    assert.equal((await call(s.port, 'GET', '/world/crew?since=5', { headers: h })).status, 429);
+    for (const r of reqs) r.destroy();
+    await until(() => routes._polls() === 0);
+    assert.equal(live.aborted, 8);
+  } finally { s.server.close(); }
+});
+
+test('POST /world/answer: deny goes at once; approve only through the dialog, for the very ask it showed', async () => {
+  const live = fakeLive(); let marks = 0, said = 'approve', during = () => {}; const asked = [];
+  const confirm = { approve: async (q) => { asked.push(q); during(q); return said; } };
+  const s = await setup({ live, confirm, mark: () => { marks++; } });
+  const post = (body, headers = auth()) => call(s.port, 'POST', '/world/answer', { headers, body });
+  const ap = { ask: ASK.ref, answer: 'approve' };
+  try {
+    assert.equal((await post(ap, {})).status, 401);
+    assert.equal((await post(ap, { ...auth(), 'sec-fetch-site': 'cross-site' })).status, 403);
+    for (const b of [{}, { ask: ASK.ref, answer: 'allow' }, { ask: 'zz', answer: 'deny' }]) assert.equal((await post(b)).status, 400);
+    assert.equal((await post({ ask: '000000000000', answer: 'approve' })).status, 404);
+    assert.deepEqual([asked.length, live.answers.length], [0, 0]);
+    assert.deepEqual((await post(ap)).json, { ok: true, result: 'approved' });
+    assert.deepEqual([asked[0].ask, live.answers, marks], [ASK, ['allow'], 1]);
+    assert.equal((await post(ap)).status, 404);
+    live.ask = ASK; assert.equal((await post({ ask: ASK.ref, answer: 'deny' })).json.result, 'denied');
+    assert.deepEqual([asked.length, live.answers, marks], [1, ['allow', 'deny'], 2]);
+    live.ask = ASK; said = 'deny'; assert.equal((await post(ap)).json.result, 'denied');
+    live.answers = []; live.ask = ASK;
+    for (const [w, status] of [['left', 200], ['busy', 409], ['too-long', 422], ['gone', 404]]) { said = w; assert.equal((await post(ap)).status, status, w); }
+    said = 'approve';
+    during = () => { live.ask = null; }; assert.equal((await post(ap)).status, 404, 'answered in the terminal meanwhile');
+    live.ask = ASK; during = (q) => { live.ask = { ...ASK, input: { command: 'rm -rf .' } }; assert.equal(q.stillOpen(), false); };
+    assert.equal((await post(ap)).status, 404, 'another input under the same ref is another ask');
+    assert.deepEqual([live.answers, marks], [[], 3]);
+  } finally { s.server.close(); }
+});
+
+test('POST /world/act passes the body to the table; 60 an hour each, apart from the others', async () => {
+  const seen = [], s = await setup({ act: async (b) => { seen.push(b); return { status: 200, body: { ok: true, line: 'Set aside.' } }; } });
+  try {
+    const h = auth();
+    assert.equal((await call(s.port, 'POST', '/world/act', { headers: { 'x-hq-world': h['x-hq-world'], origin: 'https://evil.example' }, body: {} })).status, 403);
+    assert.equal((await call(s.port, 'GET', '/world/act', { headers: h })).status, 404);
+    let r;
+    for (let i = 0; i < 60; i++) r = await call(s.port, 'POST', '/world/act', { headers: h, body: { verb: 'set-aside', ref: ASK.ref } });
+    assert.deepEqual(r.json, { ok: true, line: 'Set aside.' });
+    assert.equal((await call(s.port, 'POST', '/world/act', { headers: h, body: {} })).status, 429);
+    assert.equal(seen.length, 60);
+    assert.equal((await call(s.port, 'POST', '/world/answer', { headers: h, body: { ask: ASK.ref, answer: 'deny' } })).status, 503, 'no live wire: said in words');
+  } finally { s.server.close(); }
+});
+
+test('end to end with the real receiver: a held ask is shown word for word, approved once, and never leaks to the map', async () => {
+  const live = require('./live-wire.js'), { create } = require('./live-confirm.js');
+  const seen = [], dialog = { showMessageBox: async (o) => { seen.push(o); return { response: 1 }; } };
+  const s = await setup({ live, confirm: create({ dialog }) });
+  live.setDeps({ dataDir: s.dataDir, projects: () => [{ id: 'lamp-shop', name: 'Lamp Shop', path: s.dir }] });
+  const hook = http.createServer((req, res) => live.handleRoute(req, res, { url: req.url, send: (c, o) => { res.writeHead(c); res.end(JSON.stringify(o)); } }));
+  await new Promise((r) => hook.listen(0, '127.0.0.1', r));
+  try {
+    const body = { event: 'PermissionRequest', session: '11111111-2222-3333-4444-555555555555', cwd: s.dir, tool: 'Bash', input: { command: 'npm test && git status' } };
+    const held = call(hook.address().port, 'POST', '/live/ask', { headers: { 'x-hq-live': live.ensureKey() }, body });
+    let ask = null;
+    await until(() => { const x = live.crew().sessions[0]; ask = x && x.ask; return ask; });
+    const crew = await call(s.port, 'GET', '/world/crew', { headers: auth() });
+    for (const bad of ['npm test', '11111111', s.dir]) assert.ok(!crew.text.includes(bad));
+    // the relay's key is not the map's key
+    assert.equal((await call(s.port, 'POST', '/world/answer', { headers: { 'x-hq-world': live.ensureKey() }, body: { ask: ask.ref, answer: 'approve' } })).status, 401);
+    assert.deepEqual((await call(s.port, 'POST', '/world/answer', { headers: auth(), body: { ask: ask.ref, answer: 'approve' } })).json, { ok: true, result: 'approved' });
+    assert.ok(seen[0].detail.includes('│ npm test && git status') && seen[0].message.includes('Lamp Shop'));
+    assert.deepEqual((await held).json, { decision: 'allow' });
+    assert.equal((await call(s.port, 'POST', '/world/answer', { headers: auth(), body: { ask: ask.ref, answer: 'approve' } })).status, 404);
+  } finally { live.stop(); hook.close(); s.server.close(); }
 });

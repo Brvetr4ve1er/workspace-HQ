@@ -75,6 +75,7 @@ export function MapView({ world, jobs, basemap, ground, terrain, backdrop, onMap
   const photo = basemap.google3d; // the photographed city: the work layers turn into washes and beacons over it
   const select = useUi((s) => s.select);
   const selected = useUi((s) => s.selected);
+  const selJob = selected?.kind === 'job' ? selected.id : null; // a session selected must not rebuild these markers
 
   useEffect(() => {
     ensurePmtiles();
@@ -196,7 +197,7 @@ export function MapView({ world, jobs, basemap, ground, terrain, backdrop, onMap
     framed.current = true;
     const pts = [world.hq, ...world.districts.map((d) => d.center), ...world.buildings.map((b) => b.at)];
     const lng = pts.map((p) => p[0]), lat = pts.map((p) => p[1]);
-    map.fitBounds([[Math.min(...lng), Math.min(...lat)], [Math.max(...lng), Math.max(...lat)]], { padding: map.getContainer().clientWidth < 720 ? 40 : { top: 140, bottom: 80, left: 300, right: 360 }, pitch: 50, bearing: -14, duration: 0, maxZoom: 15.5 });
+    map.fitBounds([[Math.min(...lng), Math.min(...lat)], [Math.max(...lng), Math.max(...lat)]], { padding: map.getContainer().clientWidth < 720 ? { top: 150, bottom: 390, left: 40, right: 40 } : { top: 140, bottom: 80, left: 300, right: 360 }, pitch: 50, bearing: -14, duration: 0, maxZoom: 15.5 });
   }, [world, ready]);
 
   // Geometry.
@@ -224,7 +225,6 @@ export function MapView({ world, jobs, basemap, ground, terrain, backdrop, onMap
     if (!map || !ready) return;
     markers.current.forEach((m) => m.remove());
     const out: Marker[] = [];
-    const sel = selected?.kind === 'job' ? selected.id : null;
 
     for (const d of world.districts) {
       const card = document.createElement('div');
@@ -252,7 +252,7 @@ export function MapView({ world, jobs, basemap, ground, terrain, backdrop, onMap
     for (const j of jobs) {
       const b = document.createElement('button');
       b.type = 'button';
-      b.className = `mk mk-job k-${j.kind} u-${j.urgency}${sel === j.id ? ' is-sel' : ''}`;
+      b.className = `mk mk-job k-${j.kind} u-${j.urgency}${selJob === j.id ? ' is-sel' : ''}`;
       b.innerHTML = markerSvg(j.kind, j.urgency);
       b.title = j.title;
       b.setAttribute('aria-label', j.title);
@@ -260,16 +260,20 @@ export function MapView({ world, jobs, basemap, ground, terrain, backdrop, onMap
       out.push(new Marker({ element: b, anchor: 'center' }).setLngLat(j.at).addTo(map));
     }
     markers.current = out;
-  }, [world, jobs, ready, selected, select]);
+  }, [world, jobs, ready, selJob, select]);
 
-  // Fly to a selection.
+  // Fly to a job or a repo, once per selection: a fresh read of the world must not move the camera.
+  const flown = useRef<typeof selected>(null);
   useEffect(() => {
     const map = mapRef.current;
-    if (!map || !ready || !selected) return;
+    if (!selected) flown.current = null;
+    if (!map || !ready || !selected || selected.kind === 'crew' || flown.current === selected) return;
     const at = selected.kind === 'job'
       ? world.jobs.find((j) => j.id === selected.id)?.at
       : world.buildings.find((b) => b.projectId === selected.id)?.at;
-    if (at) map.easeTo({ center: at, zoom: Math.max(map.getZoom(), 15.4), duration: 700 });
+    if (!at) return;
+    flown.current = selected;
+    map.easeTo({ center: at, zoom: Math.max(map.getZoom(), 15.4), duration: 700 });
   }, [selected, ready, world]);
 
   return (

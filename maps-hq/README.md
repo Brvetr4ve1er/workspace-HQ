@@ -8,6 +8,8 @@ It has **no points of its own**. Rank, XP and streak are read from WorkspaceHQ's
 a fact (scope items done, buildings standing clean), never a "found" tick. Original look only: no assets,
 names or map art from any game or map site.
 
+Your Claude Code sessions walk the same map ("The crew" below), and a few things can be done right from a card.
+
 Phase P1 of the spec ("Surface" layer: ops). Depths (backlog lit by held clears), Sky (goals) and Kūro (Claude
 in the map) come next, each after the previous one is used.
 
@@ -61,10 +63,37 @@ lands in the Atelier, the Outskirts (dormant) or its own client district (from y
 | arch (cyan) | HQ | your pins |
 
 Buildings: height is risk (red build, dirty tree, unpushed work, secrets, open quests; 0 to 10), dashed outline
-is a dirty tree, dark red is a red build, low and dark is dormant. Cyan is only you; red is only Fires and red
+is a dirty tree, dark red is a red build, low and dark is dormant. Cyan is only you and Claude; red is only Fires and red
 Contracts. Never on the map: anything from Money or Security, paths, remotes, branch names, commit subjects.
 
 Without `at`, a district sits on a ring 800 m around HQ. With `at`, it stands on that real street.
+
+## The crew (Live wire)
+
+Every Claude Code session is a small hooded figure at the foot of its repo's building; one outside your scanned
+projects stands at HQ. What it is doing has its own pose, prop and movement:
+
+| State | Figure |
+|---|---|
+| waiting for a yes or no | an arm waving, a brass `!` |
+| asked you something | a speech bubble with `?` |
+| thinking, reading, typing | beads rising, an open book, a desk with a lit screen |
+| running a command, testing | running with the wind behind, a bubbling flask |
+| turn finished, quiet | a planted flag, asleep |
+
+Dots with a number under a figure are its helpers (subagents). Switch it on once, from the repo root:
+`node tools/live-wire.mjs`. Until then the legend says so.
+
+- **When one waits:** its building lights up with a ring at its foot, the radar pings, and one line appears under WHAT
+  NEEDS YOU with **Go there**. The camera never moves by itself. **Sound** (legend, off by default) adds one short tone.
+- **Its card:** what it is doing, since when, its helpers. **Review and approve** approves nothing here: WorkspaceHQ shows
+  the exact command in its own window and only your yes there lets it run. **Deny** is sent at once. A question is
+  answered in its terminal.
+- **From the other cards:** Set aside (a Brief row), Mark done (a quest), Open workspace (a repo).
+
+The page asks `GET /world/crew` and is held until something changes, one request at a time, never while the tab is hidden
+(so no sound then either). After errors it waits 2 s, then longer, up to 30 s; after three misses the figures fade and the
+legend says why. The dev page plays an invented crew on a 60 second loop.
 
 ## Map providers
 
@@ -150,6 +179,12 @@ src/map/style.ts       Arcanum basemap styles (OpenMapTiles and Protomaps schema
 src/world/ground.ts    the city's own ground: plateau, contours, ring road, avenues, walls, streets, fabric, lit floors (pure, tested)
 src/map/MapView.tsx    ground + districts, extruded buildings, painted district names, DOM markers
 src/hud/Hud.tsx        rank, the Brief board, legend, selection card
+src/world/crew.ts      the crew: shape, checks, who stands where, what is lit, the words (pure, tested)
+src/world/crewPoll.ts  the long poll: a pure state machine and its runner (tested)
+src/world/crewDemo.ts  the invented crew; useCrew.ts picks it or the bridge
+src/world/act.ts       /world/answer and /world/act, each result as one line (tested)
+src/map/crewSprites.ts the figures, fixed SVG templates; crewMarkers.ts keeps them on the map, changing only what changed
+src/hud/Crew.tsx       the waiting lines, legend group, session card, sound; Act.tsx the act buttons; crew.css every movement
 src/hud/Radar.tsx      SVG radar around the camera
 ```
 

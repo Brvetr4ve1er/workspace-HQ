@@ -322,3 +322,99 @@ test('Esc is an interruption, not a prompt without a reply', () => {
   assert.equal(cls(conv({ last_at: at(10 * MIN) }), [say(12 * MIN), turn('user', 10 * MIN, { text: 'please continue' })]).state, 'no-reply', 'an ordinary prompt still is');
   assert.equal(board([row('a', { last_at: at(10 * MIN) })], { 'code:a': [say(12 * MIN), turn('user', 10 * MIN, { text: '[Request interrupted by user]' })] }).counts.stopped, 0);
 });
+
+// ---------------------------------------------------------------- the Live wire overlay (applyLive)
+const ID = conv().native_id;
+const lv = (doing, lastAgo, o = {}) => ({ sessionId: ID, projectId: 'alpha', doing, since: at(o.sinceAgo ?? lastAgo), lastAt: at(lastAgo), asking: false, ...o });
+const one = (c, turns) => C.buildBoard({ rows: [conv(c)], details: { 'code:s1': turns }, projects: {}, now: NOW });
+const stuck = (ago = 40 * MIN) => one({ last_at: at(ago) }, [turn('user', ago + MIN), tool(ago)]);
+const freeze = (x) => { if (x && typeof x === 'object') { Object.freeze(x); Object.values(x).forEach(freeze); } return x; };
+const over = (b, ...l) => C.applyLive(freeze(b), l, NOW);
+
+test('applyLive: no live state, a stranger, a quiet or damaged entry give back the very same board', () => {
+  const b = stuck();
+  for (const l of [undefined, null, [], 'x', [null, 7, {}], [lv('quiet', 0)], [lv('quiet', 0, { asking: true })], [lv('dancing', 0)], [lv('running', 0, { sessionId: 'someone-else' })], [lv('running', 0, { lastAt: 'x' })]]) {
+    assert.equal(C.applyLive(freeze(b), l, NOW), b);
+  }
+  assert.equal(C.applyLive(null, [lv('running', 0)], NOW), null);
+});
+
+test('applyLive: a permission ask is said as known, blocks Resume, and never mutates the board', () => {
+  const b = stuck(2 * MIN + 1000), o = over(b, lv('waiting', 2 * MIN, { asking: true }));
+  const s = o.sessions[0];
+  assert.equal(s.state, 'waiting-tool'); assert.equal(s.live, 'permission'); assert.equal(s.liveSince, at(2 * MIN));
+  assert.equal(s.sentence, 'Waiting for your permission since 2 min ago');
+  assert.equal(s.canResume, false); assert.match(s.why, /waiting for your permission/);
+  assert.equal(over(b, lv('waiting', 5e3)).sessions[0].sentence, 'Waiting for your permission, just asked');
+  assert.equal(o.counts.waiting, 1); assert.equal(o.counts.week, b.counts.week);
+  assert.notEqual(C.boardSignature(o), C.boardSignature(b));
+});
+
+test('applyLive: a question to the owner', () => {
+  const s = over(stuck(), lv('question', 10 * MIN)).sessions[0];
+  assert.equal(s.state, 'waiting-tool'); assert.equal(s.live, 'question');
+  assert.equal(s.sentence, 'Asked you something, waiting for your answer');
+});
+
+test('applyLive: every working word turns the old guess into running and moves the counts', () => {
+  for (const d of ['thinking', 'reading', 'typing', 'running', 'testing']) {
+    const o = over(stuck(), lv(d, 40 * MIN)), s = o.sessions[0];
+    assert.equal(s.state, 'running'); assert.equal(s.live, 'working'); assert.equal(s.canResume, false);
+    assert.equal(s.sentence, 'working now · this step started 40 min ago');
+    assert.ok(!('lastTool' in s) && !('liveSince' in s));
+    assert.equal(o.counts.running, 1); assert.equal(o.counts.waiting, 0);
+  }
+  const old = one({ last_at: at(3 * H) }, [tool(3 * H)]);   // a build past the 2 h guess
+  assert.equal(old.sessions[0].canResume, true);
+  assert.equal(over(old, lv('running', 3 * H)).sessions[0].canResume, false, 'never a second claude on a live one');
+});
+
+test('applyLive: a card that already reads running keeps its sentence', () => {
+  const b = one({ last_at: at(20e3) }, [say(20e3)]);
+  assert.equal(over(b, lv('reading', 5e3)).sessions[0].sentence, b.sessions[0].sentence);
+});
+
+test('applyLive: done is not waiting, claims no finished turn, and only ever takes Resume away', () => {
+  let s = over(stuck(), lv('done', 5 * MIN)).sessions[0];
+  assert.equal(s.state, 'finished'); assert.equal(s.live, 'done'); assert.equal(s.sentence, 'idle at its prompt since 5 min ago');
+  assert.equal(s.canResume, false); assert.match(s.why, /30 minutes/);
+  const cut = one({ last_at: at(3 * H) }, [tool(3 * H)]);
+  assert.equal(over(cut, lv('done', MIN)).sessions[0].state, 'stopped-mid-tool', 'opened again is not finished');
+  assert.equal(over(cut, lv('done', MIN)).sessions[0].canResume, false, 'but it is open in a window');
+  s = over(stuck(), lv('done', 40 * MIN)).sessions[0];
+  assert.equal(s.canResume, false, 'the board had not offered it (its transcript was never checked)'); assert.ok(s.why);
+  const done = one({ last_at: at(H) }, [say(H)]);
+  assert.equal(over(done, lv('done', H)).sessions[0].canResume, true);
+  assert.equal(over(done, lv('done', MIN)).sessions[0].canResume, false);
+  const helper = one({ last_at: at(10e3) }, [say(MIN), turn('assistant', 10e3, { is_sidechain: 1 })]);
+  assert.equal(over(helper, lv('done', 50e3)).sessions[0].state, 'running', 'a helper still writes after the turn ended');
+});
+
+test('applyLive: an entry the transcript overtook by more than 60 s changes nothing', () => {
+  const b = stuck(MIN * 10);
+  assert.equal(over(b, lv('running', 10 * MIN + 61e3)), b);
+  assert.equal(over(b, lv('running', 10 * MIN + 60e3)).sessions[0].state, 'running');
+});
+
+test('applyLive: Esc, a limit and a connection error win over an older live state, not over a newer one', () => {
+  const esc = one({ last_at: at(5 * MIN) }, [tool(6 * MIN), turn('user', 5 * MIN, { text: '[Request interrupted by user for tool use]' })]);
+  const lim = one({ last_at: at(5 * MIN) }, [say(5 * MIN, "You've hit your limit · resets 9am")]);
+  const err = one({ last_at: at(5 * MIN) }, [say(5 * MIN, 'API Error: Connection error.')]);
+  for (const b of [esc, lim, err]) {
+    assert.equal(over(b, lv('waiting', 5 * MIN + 30e3, { asking: true })), b, b.sessions[0].state);
+    assert.equal(over(b, lv('done', 5 * MIN)), b);
+    const s = over(b, lv('thinking', 4 * MIN)).sessions[0];
+    assert.equal(s.state, 'running'); assert.ok(!('limitKind' in s) && !('resetsAt' in s));
+  }
+  assert.equal(over(esc, lv('thinking', 5 * MIN - 2e3)), esc, 'the hook event of the interrupted tool is its echo');
+});
+
+test('applyLive: the newest of two entries counts; a changed board carries now, a kept one its own time and reason', () => {
+  const b = stuck();
+  assert.equal(over(b, lv('done', 0), lv('waiting', 5 * MIN)).sessions[0].live, 'done');
+  assert.equal(C.applyLive(b, [lv('running', 0)], NOW + 7).generatedAt, new Date(NOW + 7).toISOString());
+  const kept = { ...stuck(), state: 'hub-down' };
+  kept.sessions[0].why = 'the Hub is down';
+  const o = C.applyLive(kept, [lv('running', 0)], NOW + 7);
+  assert.equal(o.generatedAt, kept.generatedAt); assert.equal(o.sessions[0].why, 'the Hub is down');
+});

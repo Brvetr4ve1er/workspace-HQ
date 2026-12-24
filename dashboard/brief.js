@@ -234,7 +234,7 @@ function init({ ipcMain, dataDir, money, hub, liveState, notify, getWins, onBrie
   async function onBoard(board) {
     try {
       const W = await import(pathToFileURL(path.join(__dirname, 'brief-session-waiting.mjs')).href);
-      const sig = W.waitingCards(board, (now ? now() : new Date()).getTime()).map((c) => c.id + '@' + c.lastAt).join('|');
+      const sig = W.waitingCards(board, (now ? now() : new Date()).getTime()).map((c) => c.id + '@' + c.lastAt + (c.live ? '@' + c.live : '')).join('|');
       if (sig !== waitSig) { waitSig = sig; schedule(); }
     } catch { /* the board is a courtesy input */ }
   }
