@@ -1245,6 +1245,8 @@ if (!app.requestSingleInstanceLock()) {
     require('./grab-routes').setDeps({ dataDir: DATA, grabRoot: path.join(app.getPath('downloads'), 'WorkspaceHQ', 'grabs'), addClip: (a) => cosmosCtl.addClip(a), log: (m) => console.log(m) });   // Bridge 0.8.0: POST /library/grab (a grabbed file also lands in Cosmos as a clip; CONTRACT "Local bridge routes")
     require('./collect').init({ ipcMain, getWin: () => win, grabRoot: path.join(app.getPath('downloads'), 'WorkspaceHQ', 'grabs'), addClip: (a) => cosmosCtl.addClip(a), log: (m) => console.log(m) });   // Cosmos › Collect: Look at one pasted link, Save one file per click into the same grab folder (IPC-CONTRACT hq:collect:*; main window only)
     require('./assist-bridge-routes').setDeps({ dataDir: DATA, dialog, openAt: (r) => showMainAt(r), log: (m) => console.log(m) });   // Bridge 0.7.0: POST /pair (native dialog), GET /assist/brief, POST /assist/open (CONTRACT "Local bridge routes")
+    require('./world-routes').setDeps({ dataDir: DATA, worldRoot: path.join(__dirname, '..', 'maps-hq', 'dist'), openAt: (r) => showMainAt(r), log: (m) => console.log(m) });   // MAPS HQ: the map on the bridge under /world/ (CONTRACT "Local bridge routes — the map")
+    require('./world-window').init({ ipcMain, app, BrowserWindow, getWin: () => win, shell, icon: path.join(DIR, 'icon.png'), worldUrl: require('./world-routes').worldUrl, mapDir: path.join(DIR, '..', 'maps-hq'), logFile: path.join(DATA, 'world', 'build.log'), mark: () => useLogApi.mark('maps-hq', 'act'), log: (m) => console.log(m) });   // MAPS HQ from the sidebar and Ctrl+K: its own window, built on demand (IPC-CONTRACT hq:world:open)
     createWindow(!START_HIDDEN);
     createTray();
     watchData();

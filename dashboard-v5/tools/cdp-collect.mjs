@@ -7,7 +7,7 @@
 // The fake preload answers hq.collect.* with an INVENTED page on page.example (three files: a previewable picture, a video, an AVIF that
 // Cosmos would not keep). sessionStorage "hqFake:collect" picks a state: platform, error, refuse, no-folder. The real network and file work is
 // pinned in dashboard/collect-net.test.mjs against a local fixture server. Each scenario ends with hqFake.reset(true), the state back to its
-// default and the page on Home.
+// default, Cosmos's remembered sub back to Feed (so a later scenario that presses 0 lands on Feed) and the page on Home.
 //
 //   collect-look            the sub-view asks nothing on arrival (one open mark), Look sends the typed link only, rows show words main gave, one preview per previewable row, no remote address in the page
 //   collect-save            Save sends the row id only, says where the file went and what Cosmos did, sends exactly ONE act mark; the problem row's Save is off
@@ -36,7 +36,7 @@ export const PAGE = Object.freeze({
   enter: `(() => { const i = document.querySelector('[data-clc="url"]'); if (!i) return false; i.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })); return true; })()`,
   go: `(() => { WHQ.app.logic.go('cosmos', 'collect'); return true; })()`,
   goFeed: `(() => { WHQ.app.logic.go('cosmos', 'feed'); return true; })()`,
-  reset: `(() => { try { sessionStorage.removeItem('hqFake:collect'); } catch (e) {} hqFake.reset(true); const L = WHQ.app.logic; L._clcBusy = false; L._clcSaving = false; L._clcSeq = 0; L._useOnce = null; L.setState({ clc: null, toasts: [], route: null }); L.go('home'); return true; })()`,
+  reset: `(() => { try { sessionStorage.removeItem('hqFake:collect'); } catch (e) {} hqFake.reset(true); const L = WHQ.app.logic; L._clcBusy = false; L._clcSaving = false; L._clcSeq = 0; L._useOnce = null; const sub = Object.assign({}, L.state.sub); if (sub.cosmos === 'collect') delete sub.cosmos; L.setState({ clc: null, toasts: [], route: null, sub }); L.go('home'); return true; })()`,
 });
 
 export function makeCollectScenarios({ fresh, sleep }) {

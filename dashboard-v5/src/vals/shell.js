@@ -28,6 +28,8 @@ export function shellVals(ctx) {
   });
   const nav = navAll.filter((n) => !isFolded(fold, n.id));
   const bottomNav = H.NAV.slice(0, 4).filter((n) => !isFolded(fold, n.id)).map((n) => ({ icon: n.id, glyph: n.glyph, label: n.label, go: () => this.go(n.id), color: S.tab === n.id && !onPage ? 'var(--accent-text)' : 'var(--muted)' })).concat([{ icon: 'status', glyph: '⋯', label: 'More', go: () => this.setState({ moreOpen: !S.moreOpen }), color: S.moreOpen ? 'var(--accent-text)' : 'var(--muted)' }]);
+  // MAPS HQ: a door, not a destination (its own window), so it is not in NAV and never current
+  const mapv = { open: () => this.openMaps(), title: 'MAPS HQ · your real work on a map, opens in its own window', style: { display: 'flex', alignItems: 'center', gap: 8, height: 40, flex: '0 0 auto', padding: L.railLabels ? '0 12px 0 8px' : '0 6px', minWidth: L.railLabels ? 176 : 48, marginTop: 8, background: 'transparent', border: '1px dashed var(--frame)', color: 'var(--muted)', cursor: 'pointer', fontFamily: 'var(--term)', fontSize: 14, textAlign: 'left', transition: 'background .12s, color .12s, transform .12s' } };
   const moreNav = navAll.slice(4).filter((n) => !isFolded(fold, n.id));
   const sig = (glyph, value, label, title, color, goFn) => ({ glyph, value, label, title, go: goFn, style: { height: 34, display: 'flex', alignItems: 'center', gap: 6, padding: '0 10px', background: 'var(--ink)', border: '1px solid var(--frame)', borderRadius: 8, color, fontFamily: 'var(--term)', fontSize: 13, cursor: 'pointer', whiteSpace: 'nowrap' } });
   const signals = [
@@ -120,7 +122,7 @@ export function shellVals(ctx) {
     toggleFocus: () => this.toggleFocus(), toggleTheme: () => this.toggleTheme(), openSettings: () => this.setState({ settingsOpen: true }), openCheat: () => this.setState({ cheatOpen: true }),
     showAmbient: ok && (ambientDocked || S.ambientOverlay), showAmbientToggle: !ambientDocked, ambientOverlayOpen: !ambientDocked && S.ambientOverlay, toggleAmbientOverlay: () => this.setState({ ambientOverlay: !S.ambientOverlay }), amb, ambientStyle,
     xpRef: this.xpRef, level: Object.assign({}, level, { t: level.t.split(' ').pop() }), displayXp: live ? S.displayXp : this.xpAt(off), levelBar: level.pct, levelTitle: 'Level ' + level.l + ' · ' + level.t + (level.next ? ' · ' + level.toNext + ' xp to level ' + (level.l + 1) : ' · max level'),
-    nav, bottomNav, moreOpen: S.moreOpen, moreNav,
+    nav, bottomNav, moreOpen: S.moreOpen, moreNav, mapv,
     mainRef: this.mainRef, popIn: this.popIn, slideIn: this.slideIn, shimmer: this.shimmer, pulse: this.pulse, rise: this.rise, barsAnim: this.bars, stop: (e) => e.stopPropagation(),
     retry: () => (this.hq ? this.scanNow() : location.reload()),
     screenTitle, screenSub, subTabs, hasSubTabs: subTabs.length > 0,

@@ -94,9 +94,11 @@ import tpl from './app.tpl.js';
 // 2026-12-06 Machine section (batch 12, dish 4): +2606 chars / +2608 bytes, one fragment (tpl/system.tpl.js): the Vitals chips become the lead rows (what can be acted on, each with its age; an sc-if on mlvv.hasLead) and a collapsed Readings block (a toggle button and an sc-if on mlvv.open), a line under the startup list naming the entries switched off in Task Manager (mlvv.hasStartupOff), and the unreadable line says plainly what is not measured. Nothing else moved; every value sits under ONE new key, mlvv (golden re-recorded; moved paths per scenario: mlvv, vitals (removed, dead), mdDiskNote (words), all attributed with tools/golden-diff.mjs).
 // 2026-12-06 Honest labels (batch 12, dish 6): +136 chars / +135 bytes, three fragments - the completion chip reads "estimate" instead of "est." (tpl/projects.tpl.js, tpl/project-page.tpl.js twice), the Home Portfolio line loses its "~N% avg est." (tpl/home.tpl.js), and the header level bar sits under sc-if !level.max with a "Top level reached" line under sc-if level.max (tpl/shell.tpl.js)
 // 2026-12-18 Cosmos › Collect (plan 2026-12-18-collect-view.md): +8420 chars / +8429 bytes, nothing removed - one new fragment file (tpl/collect.tpl.js) joined at the end of tpl/cosmos.tpl.js, and the Feed's outer condition reads clcv.feedOn instead of v.cosmos (the Feed shows on Cosmos unless Collect is open); both carry a <!-- v5: Collect --> marker
-const SHA256 = 'd3b9252ce6584f70baf78f8163376116d6a902b4050cdb605f51a8dcde592860';
-const LENGTH = 557914;        // tpl.length (UTF-16 code units)
-const UTF8_BYTES = 558634;    // Buffer.byteLength(tpl, 'utf8')
+// 2026-12-23 MAPS HQ row: +1190 chars / +1194 bytes, two fragments - one button under the side rail's destinations (tpl/shell.tpl.js) and one at the end of the narrow More sheet (tpl/nav-bottom.tpl.js), both bound to mapv; nothing else moved
+// 2026-12-24 merge of main (MAPS HQ) into Cosmos › Collect: the two additions sum exactly (550684 + 8420 = 559104 chars), nothing else moved
+const SHA256 = 'a2ecb30a592d5a8c9ea055759db27bb999f05e19c1df353f6df7c39e45d23239';
+const LENGTH = 559104;        // tpl.length (UTF-16 code units)
+const UTF8_BYTES = 559828;    // Buffer.byteLength(tpl, 'utf8')
 
 test('app.tpl.js default export is identical to the recorded template', () => {
   assert.equal(typeof tpl, 'string', 'app.tpl.js must default-export the template string');
