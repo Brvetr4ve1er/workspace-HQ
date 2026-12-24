@@ -6,6 +6,7 @@
 // <!-- v5: no window., no fetch --> a fragment only binds to vals; the drop host, the grid width and every action are vals handlers.
 import { SORT_MODES, SORT_LABELS } from '../logic/cosmos-search.mjs';
 import { GROUP_MODES, GROUP_LABELS } from '../logic/cosmos-group.mjs';
+import collect from './collect.tpl.js';   // <!-- v5: Collect --> Cosmos › Collect, the second sub-view (wraps itself in clcv.on)
 const BTN = 'display:inline-flex;align-items:center;justify-content:center;gap:8px;height:28px;padding:0 10px;font-size:12px;background:var(--card);color:var(--text);border:1px solid var(--frame);border-radius:8px;font-family:var(--term);line-height:1;white-space:nowrap;cursor:pointer;transition:transform .12s, background .15s, border-color .15s, filter .15s';
 const BTN_HOVER = 'style-hover="border-color:var(--frame-hi);transform:translateY(-1px)" style-active="transform:translateY(1px) scale(.98)"';
 const GOLD = 'display:inline-flex;align-items:center;justify-content:center;gap:8px;height:28px;padding:0 10px;font-size:12px;background:var(--gold);color:#1a0f0a;border:1px solid var(--gold);font-weight:600;border-radius:8px;font-family:var(--term);line-height:1;white-space:nowrap;cursor:pointer;transition:transform .12s, background .15s, border-color .15s, filter .15s';
@@ -22,7 +23,8 @@ const CHIPS = (list, as) => `<sc-for list="{{ ${list} }}" as="${as}" hint-placeh
 const ICON = 'display:inline-flex;align-items:center;justify-content:center;width:26px;height:26px;padding:0;border-radius:999px;border:1px solid var(--frame-hi);background:color-mix(in oklab,var(--ink) 78%,transparent);color:var(--text);cursor:pointer;font-size:13px;line-height:1;transition:opacity .12s, border-color .15s';
 const EYE = '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7S1 12 1 12z"></path><circle cx="12" cy="12" r="3"></circle></svg>';
 
-export default String.raw`        <sc-if value="{{ v.cosmos }}" hint-placeholder-val="{{ false }}">
+export default String.raw`        <!-- v5: Collect --> the Feed shows on Cosmos unless the Collect sub-view is open (clcv.feedOn = v.cosmos and sub is not collect) -->
+        <sc-if value="{{ clcv.feedOn }}" hint-placeholder-val="{{ false }}">
           <!-- v5: the drop host. dragover AND drop call preventDefault (vals), so the window never navigates to a dropped file; the same element is measured for the masonry width. A dashed gold outline shows while files are dragged over it (an enter/leave counter, so a child never flickers it) -->
           <div data-cos="feed" data-drag="{{ cosp.dragAttr }}" ref="{{ cosGridRef }}" onDragEnter="{{ cosp.onDragEnter }}" onDragLeave="{{ cosp.onDragLeave }}" onDragOver="{{ cosOnDragOver }}" onDrop="{{ cosOnDrop }}" style="display:flex;flex-direction:column;gap:16px;width:100%;min-height:60vh;outline:{{ cosp.dragOutline }};outline-offset:-3px">
             <!-- v5: offline - a plain browser tab has no main process; nothing here can change a file -->
@@ -104,4 +106,4 @@ export default String.raw`        <sc-if value="{{ v.cosmos }}" hint-placeholder
             </sc-if>
           </div>
         </sc-if>
-`;
+${collect}`;

@@ -38,6 +38,7 @@ import { moneyLogic } from './logic/money.js';
 import { briefLogic } from './logic/brief.js';
 import { briefActLogic } from './logic/brief-act.js';
 import { deliveryCheckLogic } from './logic/delivery-check.js';   // batch 2: phone-and-language check of the local dev server, under the delivery card (dck*)
+import { collectLogic } from './logic/collect.js';   // Cosmos › Collect: Look at one pasted link, Save one file (clc*; vals under ONE key clcv)
 import { vaultDeskLogic } from './logic/vault-desk.js';   // batch 8: Life › Notes › Vault desk, reads on arrival (vdk*; vals under ONE key vdkv)
 import { launcherLogic } from './logic/launcher.js';   // batch 9: Settings > Launcher, Open workspace, palette rows (lnch*; vals under ONE key lnchv)
 import { mapsLogic } from './logic/maps.js';   // MAPS HQ in its own window (sidebar, More, Ctrl+K; vals under ONE key mapv)
@@ -145,7 +146,8 @@ export class Component extends DCLogic {
   componentDidMount() {
     this.cslSync();
     this._prev = Object.assign({}, this.state, { sub: Object.assign({}, this.state.sub) }); this._prevProps = Object.assign({}, this.props);
-    if (this.state.tab === 'cosmos') this.cosArrive();
+    if (this.state.tab === 'cosmos' && !this.clcOn()) this.cosArrive();   // the Feed reads on arrival; Cosmos › Collect reads nothing until Look
+    if (this.clcOn()) this.clcArrive();
     if (this.state.tab === 'security') this.secArrive();
     if (this.vdkOn()) this.vdkArrive();   // Life > Notes restored from the last session reads the Vault desk too (never at boot otherwise)
     if (this.crwOn()) this.crwArrive();   // Claude > Crew restored from the last session reads its roster too (never at boot otherwise)
@@ -220,7 +222,8 @@ export class Component extends DCLogic {
     if (moved && S.tab === 'claude' && S.sub.claude === 'sessions') this.sbdArrive('board');
     if (moved && this.vdkOn()) this.vdkArrive();   // Life > Notes: the Vault desk reads when the sub-view opens
     if (moved && this.crwOn()) this.crwArrive();   // Claude > Crew: the roster reads when the view opens
-    if (moved && S.tab === 'cosmos') this.cosArrive();
+    if (moved && S.tab === 'cosmos' && !this.clcOn()) this.cosArrive();   // the Feed (not Collect) reads the library on arrival
+    if (moved && this.clcOn()) this.clcArrive();   // Cosmos › Collect: one open mark, no read
     if (moved && S.tab === 'security') this.secArrive();
     if (moved && this.clsOn()) this.clsArrive();   // Projects > Clients: the list reads when the sub-view opens
     if (moved && S.tab === 'money') this.store.refreshMoney();   // money: "today" moves on its own (due dates, payday) — re-read on arrival
@@ -474,5 +477,5 @@ export class Component extends DCLogic {
 }
 bindVersionCardLayer(consoleLayerApi);   // batch 7: the New-version card registers its listeners and timer through the Console layer, and only through it
 Object.assign(Component.prototype, tasksLogic, claudeLogic, claudeLibLogic, claudeChatLogic, runsLogic, commitLogic, sheetLogic, journalLogic, askLogic, paletteLogic, onboardLogic,
-  whatsNewLogic, systemLogic, libraryLogic, projectLogic, claudeVaultLogic, githubLogic, accountsLogic, lifeLogic, statCardLogic, moneyLogic, briefLogic, briefHistoryLogic, briefActLogic, sessionsBoardLogic, crewLogic, mapsLogic, launcherLogic, vaultDeskLogic, useLogLogic, moneyStartLogic, deliveryLogic, deliveryCheckLogic, clientsListLogic, moneyAccessLogic, todayLogic, cosmosLogic, driftLogic, machineLiveLogic, securityLogic, consoleSkinLogic, shelfLogic, memoryCardLogic, cheatsLogic, versionCardLogic, delightsLogic);
+  whatsNewLogic, systemLogic, libraryLogic, projectLogic, claudeVaultLogic, githubLogic, accountsLogic, lifeLogic, statCardLogic, moneyLogic, briefLogic, briefHistoryLogic, briefActLogic, sessionsBoardLogic, crewLogic, mapsLogic, launcherLogic, vaultDeskLogic, collectLogic, useLogLogic, moneyStartLogic, deliveryLogic, deliveryCheckLogic, clientsListLogic, moneyAccessLogic, todayLogic, cosmosLogic, driftLogic, machineLiveLogic, securityLogic, consoleSkinLogic, shelfLogic, memoryCardLogic, cheatsLogic, versionCardLogic, delightsLogic);
 Component.prototype.renderVals = renderVals;

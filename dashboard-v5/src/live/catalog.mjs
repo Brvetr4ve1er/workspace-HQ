@@ -40,7 +40,7 @@ export const SUBS = {
   system: [['machine', 'Machine'], ['clutter', 'Workspace clutter']],
   life: [['screen', 'Screen time'], ['notes', 'Notes']],
   money: [['today', 'Today'], ['runway', 'Runway'], ['jars', 'Jars'], ['inbox', 'Inbox']],
-  cosmos: [['feed', 'Feed']],
+  cosmos: [['feed', 'Feed'], ['collect', 'Collect']],
   security: [['map', 'Map'], ['health', 'Health'], ['setup', 'Setup'], ['generate', 'Generator']],
 };
 export const ST = {
