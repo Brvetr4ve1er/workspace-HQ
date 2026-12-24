@@ -129,9 +129,44 @@ test('the screen-safe projection leaks no project name, chat title, tool name or
 const hasRow = Object.prototype.hasOwnProperty.call(WORDING, 'session-waiting');
 test('the projection has a wording row for session-waiting, honest and without names', { skip: hasRow ? false : 'waits for the brief-project.mjs WORDING row (shared edit)' }, () => {
   const w = WORDING['session-waiting'];
-  assert.match(w.one, /^A Claude session has waited on a tool for a while$/);
+  assert.match(w.one, /^A Claude session may be waiting for you$/);
   assert.ok(w.short && w.many && w.shortMany);
   const it = run(board([card('s1', 40), card('s2', 50)]));
   const p = projectBrief({ v: 1, generatedAt: iso(NOW), items: [{ ...it, rule: 'session-waiting', count: it.others }], more: 0, overflow: [], standing: [], errors: [] }, { now: new Date(NOW), firstSeen: {} });
   assert.match(p.items[0].text, /Claude session/);
+});
+
+// ---------------------------------------------------------------- with the Live wire on
+const known = (id, min, live, o = {}) => card(id, min, { live, liveSince: iso(NOW - min * MIN), ...o });
+
+test('live: a known permission or question waits like a guess and claims only the ask, a question speaks after 1 minute, with the same key and severity', () => {
+  const p = run(board([known('s1', 20, 'permission')])), q = run(board([known('s1', 3, 'question')]));
+  assert.equal(p.text, PROJ + ': a Claude session asked for your permission 20 min ago');
+  assert.equal(q.text, PROJ + ': a Claude session is waiting for your answer (3 min)');
+  for (const it of [p, q]) {
+    assert.equal(it.severity, 'med'); assert.equal(it.key, KEYS.sessionWaiting('s1', iso(NOW - (it === p ? 20 : 3) * MIN)));
+    assert.doesNotMatch([it.text, it.why, it.age].join(' '), /PLANTED|zebra|\u2014/);
+  }
+  assert.equal(p.why, 'If you already said yes in its terminal, it is running. If not, answer there.');
+  assert.equal(q.why, 'Answer in its terminal.');
+  assert.ok(run(board([known('s1', 1, 'question')]))); assert.ok(run(board([known('s1', 15, 'permission')])));
+  assert.equal(run(board([known('s1', 0.9, 'question')])), null); assert.equal(run(board([known('s1', 14.9, 'permission')])), null);
+  assert.equal(run(board([known('s1', 121, 'permission')])), null, 'the 2 h end stays');
+});
+
+test('live: the wait is measured from the ask, the key from lastAt (as the act path rebuilds it)', () => {
+  const b = board([known('s1', 30, 'question', { liveSince: iso(NOW - 2 * MIN) })]), it = run(b);
+  assert.match(it.text, /\(2 min\)$/);
+  assert.equal(it.key, KEYS.sessionWaiting(waitingCards(b, NOW)[0].id, waitingCards(b, NOW)[0].lastAt));
+  assert.match(run(board([known('s1', 5, 'question', { liveSince: undefined })])).text, /\(5 min\)$/);
+});
+
+test('live: a working or done session never raises the row, whatever its state says', () => {
+  for (const live of ['working', 'done']) assert.equal(run(board([card('s1', 40, { live })])), null, live);
+  assert.equal(run(board([card('s1', 40, { live: 'working', state: 'running' })])), null);
+});
+
+test('live: a known ask is named before a longer guess', () => {
+  const it = run(board([card('guess', 90), known('real', 2, 'question')]));
+  assert.equal(it.subject, 'real'); assert.match(it.text, /answer \(2 min\) and 1 more session$/);
 });

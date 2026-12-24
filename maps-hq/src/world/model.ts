@@ -29,6 +29,8 @@ export type Urgency = 'red' | 'brass' | 'dim';
 export type Job = {
   id: string; kind: JobKind; urgency: Urgency; title: string; why: string;
   districtId: string | null; projectId: string | null; at: Pt; target: OpenTarget | null; verb: string;
+  /** The app lets the map set it aside: one of the top three, and not urgent. */
+  settable?: boolean;
 };
 export type District = {
   id: string; name: string; kind: DistrictKind | 'outskirts'; center: Pt; labelAt: Pt; ring: Pt[] | null; side: number; sizeM: number;
@@ -229,7 +231,7 @@ function buildJobs(state: WorldState, hq: Pt, buildings: Building[], assigned: R
       id: `brief:${b.ref}`, kind: fire ? 'fire' : b.top ? 'contract' : 'errand',
       urgency: fire ? 'red' : urgencyOfSeverity(b.severity),
       title: b.text, why: b.why, projectId: pid, districtId: districtOf(pid), at: place(pid),
-      target: { kind: 'brief', ref: b.ref }, verb: 'Open in WorkspaceHQ',
+      target: { kind: 'brief', ref: b.ref }, verb: 'Open in WorkspaceHQ', settable: b.top && b.severity !== 'high',
     });
   }
   for (const q of state.quests) {

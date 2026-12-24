@@ -11,6 +11,9 @@
 //   classify(conv, turns, now)                → { state, sentence, lastTool?, limitKind?, resetsAt?, longRun, turnsThisHour }
 //   parseLimitNotice(text, atMs)              → { kind:'session'|'limit'|'weekly'|'monthly', resetsAt:iso|null, resetLabel } | null
 //   buildBoard({rows, details, projects, now, windowMs, weekMs, codex, state, error}) → the board (see IPC-CONTRACT sessions board)
+//   applyLive(board, live, now)               → the board with what the Live wire KNOWS laid over what the transcript suggests (a copy;
+//                                               the same object back when nothing matches). live = dashboard/live-wire.js live()
+//   liveKind(entry)                           → 'permission'|'question'|'working'|'done'|null
 //   boardSignature(board)                     → string, ignores generatedAt (push only when it changes)
 //   homeStrip(board, now)                     → ≤ 3 cards: running, waiting or stopped in the last 2 h
 //   limitLine(limitStops)                     → 'limit stops in the last 7 days: N (last: weekly limit, Oct 30)'
@@ -29,6 +32,8 @@ export const WEEK_MS = 7 * DAY_MS;
 export const TURN_LIMIT = 8;            // the newest rows that count as "this hour's turns" (shown as 8+)
 export const FETCH_LIMIT = 30;          // getConversation({ id, limit: FETCH_LIMIT }): enough that subagent rows cannot crowd out the main line
 export const TOOL_REPLY_MS = 5 * 60e3;  // a tool result the model has not answered for this long = stuck or interrupted
+export const LIVE_LAG_MS = 60e3;        // a live entry this much older than the transcript has been overtaken: it says nothing
+export const LIVE_SETTLE_MS = 3e3;      // Esc, a limit or a connection error ends a turn; a hook event this close to it is its echo, not new work
 export const NIGHTLY_CWD = 'c:/windows/system32';
 export const STATES = ['running', 'waiting-tool', 'stopped-mid-tool', 'no-reply', 'limit', 'api-error', 'finished', 'quiet'];
 export const LIMIT_KINDS = ['session', 'limit', 'weekly', 'monthly'];
@@ -60,6 +65,7 @@ const dayLabel = (ms) => { const d = new Date(ms); return MONTH_NAMES[d.getMonth
 //   weekly limit    "You've hit your weekly limit · resets Aug 3, 5pm"                date-form reset
 //   monthly spend   "You've hit your monthly spend limit"                             no reset time
 const INTERRUPTED = /^\s*\[Request interrupted by user/i;   // Esc: Claude Code writes this as a user turn; it is not a prompt
+const INTERRUPTED_LEAD = 'you interrupted it';
 const HIT = /^\s*you(?:['’]ve| have) hit your\s+((?:session|weekly|monthly spend|opus weekly|sonnet weekly|5-hour|five-hour)\s+)?limit\b/i;
 const OLD = /^\s*(?:(5-hour|five-hour|weekly|session|opus weekly|sonnet weekly)\s+limit reached|claude (?:ai )?usage limit reached)\b/i;
 const RESET_TAIL = /\bresets?(?:\s+at)?\s+(.+?)\s*$/i;
@@ -140,7 +146,7 @@ export function classify(conv, turns, now) {
   // the owner pressed Esc: a stop the owner asked for, not a prompt waiting for an answer and not work in progress
   if (last && last.role === 'user' && INTERRUPTED.test(str(last.text))) {
     const t = msOf(last.at) ?? lastMs;
-    return out(Number.isFinite(lastMs) && now - lastMs >= QUIET_MS ? 'quiet' : 'finished', 'you interrupted it ' + ago(t, now));
+    return out(Number.isFinite(lastMs) && now - lastMs >= QUIET_MS ? 'quiet' : 'finished', INTERRUPTED_LEAD + ' ' + ago(t, now));
   }
   // the notice is the last thing the session said: nothing can be running after it
   if (lim) {
@@ -229,6 +235,20 @@ function card(conv, turns, project, now) {
   return o;
 }
 
+/** How many cards are in each group. `week` is the caller's: it counts rows that are not cards. */
+function tally(sessions, week) {
+  const counts = { total: sessions.length, week, running: 0, waiting: 0, stopped: 0, limit: 0, finished: 0, quiet: 0 };
+  for (const s of sessions) {
+    if (s.state === 'running') counts.running++;
+    else if (s.state === 'waiting-tool') counts.waiting++;
+    else if (s.state === 'stopped-mid-tool' || s.state === 'no-reply' || s.state === 'api-error') counts.stopped++;
+    else if (s.state === 'limit') counts.limit++;
+    else if (s.state === 'finished') counts.finished++;
+    else counts.quiet++;
+  }
+  return counts;
+}
+
 /**
  * rows: listConversations rows (last 7 d). details: { [row.id]: turns[] }. projects: { [project_id]: listProjects row }.
  * The timeline and cards show the last `windowMs` (24 h); the limit line counts every row inside `weekMs`.
@@ -255,15 +275,7 @@ export function buildBoard({ rows = [], details = {}, projects = {}, now, window
     if (nightly) { nightlyCount++; if (nightlyLast === null || lastMs > nightlyLast) nightlyLast = lastMs; continue; }
     sessions.push(card(r, turns, projects[r.project_id], now));
   }
-  const counts = { total: sessions.length, week, running: 0, waiting: 0, stopped: 0, limit: 0, finished: 0, quiet: 0 };
-  for (const s of sessions) {
-    if (s.state === 'running') counts.running++;
-    else if (s.state === 'waiting-tool') counts.waiting++;
-    else if (s.state === 'stopped-mid-tool' || s.state === 'no-reply' || s.state === 'api-error') counts.stopped++;
-    else if (s.state === 'limit') counts.limit++;
-    else if (s.state === 'finished') counts.finished++;
-    else counts.quiet++;
-  }
+  const counts = tally(sessions, week);
   const board = {
     v: 1, generatedAt: iso(now), state,
     sessions,
@@ -295,6 +307,90 @@ function limitNotices(turns, now, weekMs) {
     found.push({ kind: lim.kind, at: iso(at) });
   }
   return found;
+}
+
+// ---------------------------------------------------------------- the Live wire overlay
+export const LIVE_SILENT_MS = 15 * 60e3;
+const LIVE_WORK = new Set(['thinking', 'reading', 'typing', 'running', 'testing']);
+
+/** What a live entry means for a card. An unknown or quiet entry means nothing. */
+export function liveKind(e) {
+  if (!e || typeof e !== 'object' || e.doing === 'quiet') return null;
+  if (e.doing === 'question') return 'question';
+  if (e.asking === true || e.doing === 'waiting') return 'permission';
+  if (LIVE_WORK.has(e.doing)) return 'working';
+  return e.doing === 'done' ? 'done' : null;
+}
+
+export const LIVE_NO_RESUME = {
+  permission: 'it asked for your permission: answer it in its own window',
+  question: 'it asked you something: answer it in its own window',
+  working: 'it is working right now',
+};
+
+/** One card with a live entry laid over it. Returns the same card when the entry says nothing about it. */
+function liveCard(s, e, now) {
+  const kind = liveKind(e), at = msOf(e.lastAt), cardAt = msOf(s.lastAt);
+  if (!kind || at === null || (cardAt !== null && at < cardAt - LIVE_LAG_MS)) return s;
+  // Esc, a limit notice or a connection error is written in the transcript and no hook tells it: it wins until something newer happens
+  const settled = s.state === 'limit' || s.state === 'api-error' || s.sentence.startsWith(INTERRUPTED_LEAD);
+  if (settled && (kind === 'done' || (cardAt !== null && at <= cardAt + LIVE_SETTLE_MS))) return s;
+  const since = msOf(e.since) ?? at;
+  const o = { ...s, live: kind };
+  const become = (state, sentence) => { o.state = state; o.sentence = sentence; delete o.limitKind; delete o.resetsAt; };
+  if (kind === 'done') {
+    const wroteSince = s.state === 'running' && cardAt !== null && cardAt > at + LIVE_SETTLE_MS;   // a helper still writing after the turn ended
+    // 'done' is said after a finished turn AND after a session was only opened, so the words claim no more than an idle prompt. A stop the
+    // transcript shows (mid-tool, no reply) stays as it reads: opening the session again did not finish it
+    if (s.state === 'waiting-tool' || (s.state === 'running' && !wroteSince)) {
+      become('finished', 'idle at its prompt' + (now - since < 60e3 ? '' : ' since ' + ago(since, now))); delete o.lastTool;
+    }
+    // a session that just finished is still open in its window. This overlay only ever takes Resume away, it never gives it
+    const rr = resumeRule(o.state, Math.max(at, cardAt ?? at), now, { hasCwd: s.canOpen !== false });
+    o.canResume = s.canResume && rr.canResume;
+    if (o.canResume) delete o.why; else o.why = rr.why || 'wait until its transcript has caught up';
+    return o;
+  }
+  // a tool this long without a word may be a prompt no hook reports: the transcript's careful words stay
+  if (kind === 'working' && s.state === 'waiting-tool' && (e.doing === 'running' || e.doing === 'testing') && now - at >= LIVE_SILENT_MS) return s;
+  if (kind === 'working') {
+    if (s.state !== 'running') become('running', 'working now' + (now - since >= RUNNING_MS ? ' · this step started ' + ago(since, now) : ''));
+    delete o.lastTool;
+  } else {
+    const age = ago(since, now);
+    become('waiting-tool', kind === 'question' ? 'Asked you something, waiting for your answer' : 'Asked for your permission ' + age + (age === 'just now' ? '' : '. If you said yes in its window, it is running'));
+    o.liveSince = iso(since);
+  }
+  o.canResume = false; o.why = LIVE_NO_RESUME[kind];
+  return o;
+}
+
+/**
+ * The Live wire over the board: what Claude Code reported replaces what the transcript only suggests. PURE, never mutates `board`,
+ * never invents a card for a session the Hub has not indexed, and returns `board` itself when no entry changes anything.
+ * On a changed board generatedAt is `now` (the renderer memoizes and measures ages from it); a board kept from before a Hub
+ * failure keeps its own time and its own reason for no Resume.
+ */
+export function applyLive(board, live, now) {
+  if (!board || !Array.isArray(board.sessions) || !Array.isArray(live) || !live.length) return board;
+  const byId = new Map();
+  for (const e of live) {
+    if (!e || typeof e !== 'object' || typeof e.sessionId !== 'string' || !e.sessionId || msOf(e.lastAt) === null) continue;
+    const had = byId.get(e.sessionId);
+    if (!had || msOf(e.lastAt) > msOf(had.lastAt)) byId.set(e.sessionId, e);
+  }
+  const kept = board.state !== 'ok';
+  let changed = false;
+  const sessions = board.sessions.map((s) => {
+    const e = byId.get(s.id);
+    const o = e ? liveCard(s, e, now) : s;
+    if (o === s) return s;
+    changed = true;
+    if (kept && s.why) o.why = s.why;
+    return o;
+  });
+  if (!changed) return board;
+  return { ...board, ...(kept ? {} : { generatedAt: iso(now) }), sessions, counts: tally(sessions, board.counts ? num(board.counts.week) : 0) };
 }
 
 export function boardSignature(board) {

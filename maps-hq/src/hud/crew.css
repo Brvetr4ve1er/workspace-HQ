@@ -1,0 +1,107 @@
+/* The crew. Brass figures, cyan visors (cyan is only the owner and Claude). Everything that moves is transform or opacity. */
+.crew { display: block; width: 40px; height: 38px; z-index: 3; pointer-events: none; }
+.crew:focus-visible { outline: none; }
+.crew:focus-visible .crew-body { outline: 2px solid var(--cyan); outline-offset: 2px; }
+.crew-body { display: block; pointer-events: auto; transition: transform 180ms ease-out; }
+.crew.is-calling { z-index: 5; }
+.crew.is-sel, .crew:hover, .crew:focus-visible { z-index: 6; }
+.crew-art { display: block; transition: transform 120ms ease-out; transform-origin: 50% 100%; }
+.crew:hover .crew-art { transform: scale(1.12); }
+.crew.is-sel .crew-art { transform: scale(1.22); }
+.crew-svg { display: block; overflow: visible; }
+.crew.is-sel .crew-svg { filter: drop-shadow(0 0 4px var(--cyan)); }
+.is-lost .crew-svg { opacity: 0.45; }
+.is-lost .crew-svg * { animation-play-state: paused; }
+.crew-help { position: absolute; left: 50%; top: 38px; transform: translateX(-50%); display: flex; align-items: center; gap: 2px; padding: 1px 5px; border-radius: 7px; background: rgba(10, 20, 32, 0.88); font: 600 10px/11px var(--mono); color: var(--ice); }
+.crew-help[hidden] { display: none; }
+.crew-help i { width: 5px; height: 5px; border-radius: 50%; background: var(--cyan); }
+.crew-help i:last-of-type { margin-right: 2px; }
+
+/* moving parts */
+.crew-svg * { transform-box: view-box; }
+.c-hop { transform-origin: 24px 43px; animation: crew-hop 1.5s ease-in-out infinite; }
+.c-wave { transform-origin: 30px 27px; animation: crew-wave 0.75s ease-in-out infinite alternate; }
+.c-sign { transform-origin: 24px 10px; animation: crew-sign 1.5s ease-in-out infinite; }
+.c-bead { opacity: 0.35; animation: crew-bead 2.4s ease-in-out infinite; }
+.c-bead.b2 { animation-delay: 0.4s; } .c-bead.b3 { animation-delay: 0.8s; }
+.d-thinking .c-head { transform-origin: 24px 22px; animation: crew-tilt 4.8s ease-in-out infinite; }
+.c-nod { transform-origin: 24px 22px; animation: crew-nod 3.2s ease-in-out infinite; }
+.c-page { transform-origin: 24px 34px; animation: crew-page 3.2s ease-in-out infinite; }
+.c-line { transform-origin: 17px 30px; animation: crew-line 1.8s steps(6) infinite; }
+.c-line.l2 { animation-delay: 0.9s; }
+.c-tap { animation: crew-tap 0.32s ease-in-out infinite alternate; }
+.c-tap.t2 { animation-delay: 0.16s; }
+.c-lean { transform-origin: 24px 43px; animation: crew-stride 0.25s ease-in-out infinite alternate; }
+.c-leg { transform-origin: 24px 32px; animation: crew-leg 0.5s ease-in-out infinite alternate; }
+.c-leg.g2, .c-swing.s2 { animation-delay: -0.5s; }
+.c-swing { transform-origin: 24px 26px; animation: crew-swing 0.5s ease-in-out infinite alternate; }
+.c-wind { animation: crew-wind 0.7s linear infinite; }
+.c-wind.w2 { animation-delay: 0.23s; } .c-wind.w3 { animation-delay: 0.46s; }
+.c-flask { transform-origin: 41px 24px; animation: crew-flask 1.6s ease-in-out infinite alternate; }
+.c-bub { opacity: 0; animation: crew-bub 1.4s ease-out infinite; }
+.c-bub.u2 { animation-delay: 0.7s; }
+.c-flag { transform-origin: 38px 8px; animation: crew-flag 1.8s ease-in-out 3; }
+.c-breathe { animation: crew-breathe 4s ease-in-out infinite; }
+.c-z { opacity: 0.25; animation: crew-z 4s ease-in-out infinite; }
+.c-z.z2 { animation-delay: 1s; }
+@keyframes crew-hop { 0%, 60%, 100% { transform: none; } 75% { transform: translateY(-3px); } }
+@keyframes crew-wave { from { transform: rotate(-9deg); } to { transform: rotate(16deg); } }
+@keyframes crew-sign { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.12); } }
+@keyframes crew-bead { 0%, 100% { opacity: 0.35; transform: translateY(1.5px); } 40%, 65% { opacity: 1; transform: none; } }
+@keyframes crew-tilt { 0%, 100% { transform: rotate(-3deg); } 50% { transform: rotate(5deg); } }
+@keyframes crew-nod { 0%, 100% { transform: rotate(-3deg); } 60% { transform: rotate(3deg); } }
+@keyframes crew-page { 0%, 45% { transform: scaleX(1); } 75%, 99% { transform: scaleX(-1); } 100% { transform: scaleX(1); } }
+@keyframes crew-line { from { transform: scaleX(0.1); } to { transform: scaleX(1); } }
+@keyframes crew-tap { from { transform: none; } to { transform: translateY(-3.5px); } }
+@keyframes crew-stride { from { transform: rotate(7deg); } to { transform: rotate(7deg) translateY(-2px); } }
+@keyframes crew-leg { from { transform: rotate(-38deg); } to { transform: rotate(38deg); } }
+@keyframes crew-swing { from { transform: rotate(-22deg); } to { transform: rotate(22deg); } }
+@keyframes crew-wind { from { transform: translateX(5px); opacity: 0.9; } to { transform: translateX(-5px); opacity: 0; } }
+@keyframes crew-flask { from { transform: rotate(-7deg); } to { transform: rotate(9deg); } }
+@keyframes crew-bub { 0% { opacity: 0; transform: translateY(4px); } 25% { opacity: 1; } 100% { opacity: 0; transform: translateY(-8px); } }
+@keyframes crew-flag { 0%, 100% { transform: none; } 50% { transform: skewY(-9deg); } }
+@keyframes crew-breathe { 0%, 100% { transform: none; } 50% { transform: translateY(1.5px); } }
+@keyframes crew-z { 0%, 100% { opacity: 0.25; transform: translateY(2px); } 50% { opacity: 1; transform: translateY(-1px); } }
+
+/* the ring at the foot of a building where somebody waits: it lies on the ground, so it is pitched with the map */
+.crew-ring { width: 130px; height: 130px; pointer-events: none; z-index: 1; }
+.crew-ring { background: radial-gradient(closest-side, rgba(255, 231, 168, 0.5), rgba(230, 180, 80, 0.18) 60%, transparent); }
+.crew-ring i { position: absolute; inset: 0; border: 6px solid var(--brass); border-radius: 50%; opacity: 0; animation: crew-ring 2.4s ease-out infinite; }
+.crew-ring i + i { animation-delay: 1.2s; }
+@keyframes crew-ring { 0% { transform: scale(0.25); opacity: 1; } 60% { opacity: 0.7; } 100% { transform: scale(1); opacity: 0; } }
+
+/* the radar's ping */
+.r-ping { fill: none; stroke: var(--brass); stroke-width: 1.2; transform-box: fill-box; transform-origin: center; animation: crew-ring 1.8s ease-out infinite; }
+.r-call { fill: var(--ice); stroke: var(--brass); stroke-width: 1; }
+
+/* HUD */
+.calls { margin-top: 6px; padding-top: 6px; border-top: 1px solid var(--edge); }
+.call { display: flex; gap: 6px; align-items: center; padding: 2px 0 2px 4px; font-size: 12.5px; line-height: 1.3; }
+.call-t { flex: 1; text-align: left; }
+.call-t:hover { text-decoration: underline; text-underline-offset: 2px; }
+.call .call-go { flex: none; padding: 4px 8px; font-size: 12px; color: var(--brass); }
+.call-more { padding: 3px 4px; font-size: 12px; color: var(--ice-dim); }
+.crew-head { margin-top: 12px; }
+.crew-n { color: var(--ice); }
+.crew-states { list-style: none; margin: 4px 0 0; padding: 0; }
+.crew-states li { display: flex; gap: 8px; align-items: center; padding: 2px 4px; font-size: 13px; }
+.crew-ico { display: inline-flex; flex: none; }
+.crew-note { margin-top: 6px; font-size: 12px; line-height: 1.4; color: var(--ice-dim); overflow-wrap: anywhere; }
+.crew-card-top { display: flex; gap: 12px; align-items: center; margin-top: 8px; }
+.crew-card-top .card-t { margin-top: 0; }
+.crew-doing { margin: 10px 0 0; font-size: 14px; }
+.ask-t { margin: 4px 0; font-size: 14px; overflow-wrap: anywhere; }
+.ask-t strong { color: var(--brass); font-family: var(--mono); }
+.cta:disabled, .btn:disabled, .btn[aria-disabled='true'] { opacity: 0.5; cursor: default; }
+
+/* without motion every state still has its own pose; the call is a still ring */
+@media (prefers-reduced-motion: reduce) {
+  .crew-svg *, .crew-svg .c-head, .crew-ring i, .r-ping { animation: none; }
+  .crew-art, .crew-body { transition: none; }
+  .c-bead, .c-z { opacity: 1; }
+  .c-bub { opacity: 0.9; }
+  .crew-ring i { opacity: 0.9; transform: scale(0.7); }
+  .crew-ring i + i { display: none; }
+  .r-ping { opacity: 0.8; }
+  .c-leg.g1 { transform: rotate(32deg); } .c-leg.g2 { transform: rotate(-32deg); } .c-lean { transform: rotate(7deg); }
+}

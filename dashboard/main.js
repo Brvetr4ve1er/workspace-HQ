@@ -57,6 +57,7 @@ let win, tray, watcher, qbWatcher, dailyWatcher, castWin = null;
 let bridge = null;   // localhost ingest for the WorkspaceHQ Bridge browser extension
 let navBridge = null;   // v5 M4: nav-bridge init() result ({ openAt }) — tray Show / Open Automations
 let intentInbox = null;   // Brief mailbox (intent-inbox.js): stop() removes the app heartbeat at quit
+let liveWire = null;   // live Claude sessions (live-wire.js): stop() lets every held ask and poll go at quit
 let claudeHub = null;   // Claude Hub host (claude-hub-host.js), set in whenReady
 const activeDevServers = new Map();
 
@@ -1239,12 +1240,18 @@ if (!app.requestSingleInstanceLock()) {
     launcherApi = require('./launcher').init({ ipcMain, getWin: () => win, safeStorage, dataDir: DATA, documentsRoot: app.getPath('documents'), resolveProjectPath, latest, dev: devCmd, shell, dialog, useMark: useLogApi.mark });   // Settings > Launcher + Open workspace: the owner's folders/files/apps/links, dev server + editor + terminal (IPC-CONTRACT hq:launcher:*; main window only; data/launcher/)
     require('./vault-desk').init({ ipcMain, getWin: () => win, dataDir: DATA, vaultDir: VAULT });   // Life > Notes: today's daily note read-only + one capture line appended (IPC-CONTRACT hq:vault-desk:*; main window only; HQ_VAULT_DIR is the only vault when set)
     require('./delivery-clients').init({ ipcMain, dataDir: DATA, resolveProjectPath });   // Projects > Clients: one read-only summary row per client job (IPC-CONTRACT hq:delivery:clients)
-    sessionsApi = require('./sessions-board').init({ ipcMain, app, hub: claudeHub, getWins: () => BrowserWindow.getAllWindows(), shell, appLog, repoRoot: path.join(DIR, '..'), onBoard: (b) => briefApi.onBoard(b) });   // Claude › Sessions board + Resume (IPC-CONTRACT hq:sessions-board:*)
+    liveWire = require('./live-wire');   // what the Claude Code hooks report, in memory only (CONTRACT "Live wire"); browser-bridge.js serves its /live/* routes
+    liveWire.setDeps({ dataDir: DATA, projects: studioProjects, log: (m) => console.log(m) });   // creates data/.hooks-key on the first start; re-reads the scan's folders at most every 10 s
+    sessionsApi = require('./sessions-board').init({ live: () => liveWire.live(), ipcMain, app, hub: claudeHub, getWins: () => BrowserWindow.getAllWindows(), shell, appLog, repoRoot: path.join(DIR, '..'), onBoard: (b) => briefApi.onBoard(b) });   // Claude › Sessions board + Resume (IPC-CONTRACT hq:sessions-board:*)
+    let liveTick = null;   // a live change re-reads the board, at most once every 3 s
+    liveWire.onChange(() => { if (!liveTick) { liveTick = setTimeout(() => { liveTick = null; sessionsApi.tick(); }, 3000); liveTick.unref(); } });
     navBridge = require('./nav-bridge').init({ ipcMain, getWin: () => win, createWindow });   // v5 clean pass: hq:open-at (+ tray openAt)
     require('./quick-targets').init({ ipcMain, latest, trayBrief, showMainAt, runScan, log: (f) => useLogApi.mark(f.surface, f.action), isCastSender: (e) => !!castWin && !castWin.isDestroyed() && e.sender === castWin.webContents });   // quick-run palette: Needs-you rows + Go mode (IPC-CONTRACT hq:quick:*); only the cast window may call
     require('./grab-routes').setDeps({ dataDir: DATA, grabRoot: path.join(app.getPath('downloads'), 'WorkspaceHQ', 'grabs'), addClip: (a) => cosmosCtl.addClip(a), log: (m) => console.log(m) });   // Bridge 0.8.0: POST /library/grab (a grabbed file also lands in Cosmos as a clip; CONTRACT "Local bridge routes")
     require('./assist-bridge-routes').setDeps({ dataDir: DATA, dialog, openAt: (r) => showMainAt(r), log: (m) => console.log(m) });   // Bridge 0.7.0: POST /pair (native dialog), GET /assist/brief, POST /assist/open (CONTRACT "Local bridge routes")
-    require('./world-routes').setDeps({ dataDir: DATA, worldRoot: path.join(__dirname, '..', 'maps-hq', 'dist'), openAt: (r) => showMainAt(r), log: (m) => console.log(m) });   // MAPS HQ: the map on the bridge under /world/ (CONTRACT "Local bridge routes — the map")
+    const liveConfirm = require('./live-confirm').create({ dialog, log: (m) => console.log(m) });   // the native question behind an approval or an Open workspace asked from the map; one at a time
+    const worldAct = require('./world-act').create({ dataDir: DATA, dismissKey: briefApi.dismissKey, applyDone, devState: (id) => devCmd.state(id), openWorkspace: (id) => launcherApi.openWorkspace({ projectId: id }), confirmOpen: liveConfirm.confirmOpen, mark: () => useLogApi.mark('maps-hq', 'act') });   // MAPS HQ: the closed verb table of POST /world/act
+    require('./world-routes').setDeps({ dataDir: DATA, worldRoot: path.join(__dirname, '..', 'maps-hq', 'dist'), openAt: (r) => showMainAt(r), live: liveWire, confirm: liveConfirm, act: worldAct.act, mark: () => useLogApi.mark('maps-hq', 'act'), log: (m) => console.log(m) });   // MAPS HQ: the map on the bridge under /world/ (CONTRACT "Local bridge routes — the map")
     require('./world-window').init({ ipcMain, app, BrowserWindow, getWin: () => win, shell, icon: path.join(DIR, 'icon.png'), worldUrl: require('./world-routes').worldUrl, mapDir: path.join(DIR, '..', 'maps-hq'), logFile: path.join(DATA, 'world', 'build.log'), mark: () => useLogApi.mark('maps-hq', 'act'), log: (m) => console.log(m) });   // MAPS HQ from the sidebar and Ctrl+K: its own window, built on demand (IPC-CONTRACT hq:world:open)
     createWindow(!START_HIDDEN);
     createTray();
@@ -1274,6 +1281,7 @@ if (!app.requestSingleInstanceLock()) {
     try { globalShortcut.unregisterAll(); } catch {}
     if (latestWatch) try { latestWatch.close(); } catch {}   // no stray debounce timer baking mid-quit
     for (const w of [watcher, qbWatcher, dailyWatcher]) if (w) try { w.close(); } catch {}
+    try { liveWire && liveWire.stop(); } catch {}   // lets every held ask and map poll go: the terminals keep their own prompts
     if (bridge) try { bridge.stop(); } catch {}
     try { intentInbox && intentInbox.stop(); } catch {}   // removes our own heartbeat, so a session sees 'the app is closed' at once
     try { claudeHub && claudeHub.stop(); } catch {}   // the Hub releases its db lock on stdin close

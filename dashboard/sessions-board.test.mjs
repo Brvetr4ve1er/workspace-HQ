@@ -285,3 +285,79 @@ test('init: onBoard fires after each poll with the board, a throwing listener is
   assert.equal(typeof c.api.openFolder, 'function', 'the open-folder rule is also exported for the Brief');
   a.api.stop(); b.api.stop(); c.api.stop();
 });
+
+// ---------------------------------------------------------------- the Live wire
+const lv = (n, doing, msAgo = 0, o = {}) => ({ sessionId: sid(n), projectId: 'alpha', doing, since: iso(NOW0 - msAgo), lastAt: iso(NOW0 - msAgo), asking: doing === 'waiting', ...o });
+function liveRig(live) {
+  const handlers = new Map(), sent = [], calls = [], boards = [];
+  const st = { now: NOW0, live: [], fail: null, rows: [row('1', { last_at: iso(NOW0 - 20 * MIN) }), row('2', { last_at: iso(NOW0 - 3 * H) })] };
+  const hub = { request: async (op, a) => { calls.push(op); if (st.fail) throw new Error(st.fail);
+    return op === 'listConversations' ? st.rows : op === 'listProjects' ? [] : { conversation: st.rows.find((r) => r.id === a.id), messages: [a.id.endsWith(sid('1')) ? t('assistant', 20 * MIN, { tool_name: 'Bash' }) : t('assistant', 3 * H, { text: 'Done.' })] }; } };
+  const api = SB.init({ ipcMain: { handle: (c, f) => handlers.set(c, f) }, app: { on() {} }, hub, getWins: () => [{ isDestroyed: () => false, webContents: { send: (c, b) => sent.push(b) } }],
+    shell: { openPath: async () => '' }, repoRoot: ROOT, intervalMs: 0, now: () => st.now, env: { HQ_CLAUDE_HOME: home, HQ_CODEX_HOME: path.join(ROOT, 'none'), HQ_DRY_LAUNCH: '1' }, appLog() {}, onBoard: (b) => boards.push(b),
+    ...(live === false ? {} : { live: live || (() => st.live) }) });
+  return { api, handlers, sent, calls, boards, st };
+}
+
+test('live: a change lays the live state over the last Hub answer, pushes, and asks the Hub nothing', async () => {
+  const f = liveRig();
+  await f.api.poll(); await f.api.tick();
+  const asked = f.calls.length, plain = JSON.stringify(f.api._board().sessions), pushes = f.sent.length;
+  f.st.now += 5e3; f.st.live = [lv('1', 'waiting', 0)];
+  await f.api.tick();
+  assert.equal(f.calls.length, asked, 'no Hub call');
+  assert.equal(f.sent.length, pushes + 1);
+  assert.equal(f.sent.at(-1).sessions[0].live, 'permission');
+  assert.equal(f.api._board().sessions[0].live, 'permission', 'the Brief reads the same board');
+  assert.equal(f.boards.at(-1).counts.waiting, 1);
+  await f.api.tick();
+  assert.equal(f.sent.length, pushes + 1, 'nothing new, no push');
+  f.st.live = []; f.st.now += 1e3;
+  await f.api.tick();
+  assert.equal(f.sent.length, pushes + 2);
+  assert.equal(JSON.stringify(f.sent.at(-1).sessions), plain, 'the Hub\u2019s own cards were never changed');
+  assert.notEqual(f.sent.at(-1).generatedAt, f.sent.at(-2).generatedAt, 'a new time, or the memoized timeline would stay');
+  assert.equal(f.calls.length, asked);
+  f.st.now += 30e3; await f.api.tick();
+  assert.ok(f.calls.length > asked, 'a Hub answer 30 s old is asked again');
+  f.api.stop();
+});
+
+test('live: read() is up to the moment; a throwing or odd live() is no live state; without live the board is byte for byte the Hub\u2019s', async () => {
+  const f = liveRig(); await f.api.poll();
+  f.st.live = [lv('1', 'testing')];
+  assert.equal((await f.handlers.get('hq:sessions-board:read')({})).board.sessions[0].live, 'working');
+  const none = liveRig(false); await none.api.poll();
+  for (const bad of [() => { throw new Error('x'); }, () => 'no', () => null]) {
+    const g = liveRig(bad); await g.api.poll();
+    assert.equal(JSON.stringify(g.api._board()), JSON.stringify(none.api._board())); g.api.stop();
+  }
+  const c = none.calls.length; await none.api.tick();
+  assert.ok(none.calls.length > c, 'without live, tick() asks the Hub as it always did');
+  f.api.stop(); none.api.stop();
+});
+
+test('live: a Hub that goes down keeps clean cards underneath, with the live state on top', async () => {
+  const f = liveRig(); await f.api.poll();
+  f.st.live = [lv('1', 'waiting')]; await f.api.tick();
+  f.st.live = []; f.st.fail = 'connect ECONNREFUSED';
+  const down = await f.api.poll();
+  assert.equal(down.state, 'hub-down');
+  assert.ok(down.sessions.every((s) => !('live' in s) && s.canResume === false && /Hub/.test(s.why)));
+  f.api.stop();
+});
+
+test('live: Resume is refused by main while the session works or waits, on the board or not; done and quiet do not block it', async () => {
+  const f = liveRig(); await f.api.poll();
+  const resume = (id) => f.handlers.get('hq:sessions-board:resume')({}, id);
+  for (const [doing, re] of [['running', /working right now/], ['waiting', /your permission/], ['question', /asked you something/]]) {
+    f.st.live = [lv('2', doing)];
+    assert.match((await resume(sid('2'))).error, re); assert.match((await resume('code:' + sid('2'))).error, re);
+  }
+  f.st.live = [lv('3', 'running')];
+  assert.match((await resume(sid('3'))).error, /working right now/, 'not on the board: the live entry alone decides');
+  for (const doing of ['done', 'quiet']) { f.st.live = [lv('2', doing)]; assert.deepEqual(await resume(sid('2')), { ok: true, dry: true }); }
+  f.st.live = [lv('2', 'running', 4 * H)];
+  assert.deepEqual(await resume(sid('2')), { ok: true, dry: true }, 'an entry the transcript overtook does not block');
+  f.api.resumer.cleanup(); f.api.stop();
+});
